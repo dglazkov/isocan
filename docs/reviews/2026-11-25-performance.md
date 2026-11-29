@@ -15,7 +15,7 @@ Run by `scripts/persona-run.mjs` at `4040e37`. **Nothing was changed.**
 | Finding | Outcome |
 | --- | --- |
 | the entry chunk a first visit downloads is 749667, past 747000 | unanswered |
-| bytes past the last size somebody agreed to is 267, past 0 of 749400 | unanswered |
+| bytes past the last size somebody agreed to is 267, past 0 of 749400 | accepted — Dion Almaer approved this measured 267-byte overage (749,667 bytes total) on November 29, 2026; no approval of further growth or a change to the separate 747,000-byte target. |
 
 `unanswered` until somebody writes `accepted` or `rejected`. **After 3 days
 an unanswered row fails `npm test`** — the queue can fail, so a correct report
