@@ -1,7 +1,23 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import "./touch-controls.css";
 import "./canvas-tools.css";
 import { selectCreatedItems } from "../lib/groupplacement.ts";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type { Actor, Placement } from "@isocan/core";
 import { type Tool, useUiStore } from "../stores/uiStore.ts";
 import { addFailure, addFiles } from "../lib/upload.ts";
@@ -13,7 +29,7 @@ const AddPopover = lazy(() => import("./AddPopover.tsx").then((module) => ({ def
 import { hideMenu, showMenu, useChromeHidden } from "../lib/chromemenu.tsx";
 import { openContextMenu } from "../lib/contextmenu.ts";
 import { screenToWorld } from "../lib/viewport.ts";
-import { openReactionBar } from "./ReactionBar.tsx";
+import { openReactionBar } from "../lib/reactionbar.ts";
 import { setNotice, useCanvasStore } from "../stores/canvasStore.ts";
 import { IDENTITY_COLORS, actorColorIn, useActorColors } from "../lib/colors.ts";
 import { ToolGlyph, toolHint, useCanvasTools } from "../lib/tools.tsx";
@@ -22,6 +38,32 @@ import { useNavigate } from "react-router-dom";
 import { modulePagePath } from "@isocan/core";
 import { moduleProjectViews } from "../modules.ts";
 import { DesignSystemsButton } from "./DesignSystemsButton.tsx";
+
+const TOOL_RAIL_POS_KEY = "isocan.toolRail.pos";
+
+function readToolRailPos(): { x: number; y: number } | null {
+  try {
+    const raw = localStorage.getItem(TOOL_RAIL_POS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { x?: unknown; y?: unknown };
+    if (typeof parsed.x === "number" && typeof parsed.y === "number" && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
+      return { x: parsed.x, y: parsed.y };
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function clampToolRailPos(x: number, y: number, w: number, h: number): { x: number; y: number } {
+  const margin = 12;
+  const maxX = Math.max(margin, window.innerWidth - w - margin);
+  const maxY = Math.max(margin, window.innerHeight - h - margin);
+  return {
+    x: Math.min(Math.max(margin, Math.round(x)), maxX),
+    y: Math.min(Math.max(margin, Math.round(y)), maxY),
+  };
+}
 
 /**
  * The tool rail (right edge): the pointer's mode, Figma-style. Select is the
@@ -225,9 +267,71 @@ export function CanvasTools({ canvasId, actor }: { canvasId: string; actor: Acto
     }
   }
 
+  const railRef = useRef<HTMLDivElement>(null);
+  const [railPos, setRailPos] = useState<{ x: number; y: number } | null>(() => readToolRailPos());
+
+  const onGripPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    const rail = railRef.current;
+    if (!rail) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const target = e.currentTarget;
+    const pointerId = e.pointerId;
+    try {
+      target.setPointerCapture?.(pointerId);
+    } catch {
+      // Ignore synthetic events in tests.
+    }
+    const rect = rail.getBoundingClientRect();
+    const startX = e.clientX;
+    const startY = e.clientY;
+    const originX = rect.left;
+    const originY = rect.top;
+    let latest = { x: originX, y: originY };
+
+    const onMove = (ev: PointerEvent) => {
+      latest = clampToolRailPos(originX + (ev.clientX - startX), originY + (ev.clientY - startY), rect.width, rect.height);
+      setRailPos(latest);
+    };
+    const onEnd = () => {
+      try {
+        target.releasePointerCapture?.(pointerId);
+      } catch {
+        // Ignore if already released.
+      }
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
+      try {
+        localStorage.setItem(TOOL_RAIL_POS_KEY, JSON.stringify(latest));
+      } catch {
+        // Ignore storage errors.
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onEnd);
+    window.addEventListener("pointercancel", onEnd);
+  }, []);
+
+  const resetRailPos = useCallback(() => {
+    setRailPos(null);
+    try {
+      localStorage.removeItem(TOOL_RAIL_POS_KEY);
+    } catch {
+      // Ignore storage errors.
+    }
+  }, []);
+
+  const railStyle: CSSProperties | undefined = railPos
+    ? { position: "fixed", left: railPos.x, top: railPos.y, right: "auto", bottom: "auto", margin: 0 }
+    : undefined;
+
   return (
     <div
+      ref={railRef}
       className={`tool-rail floats${more ? " tools-expanded" : ""}`}
+      style={railStyle}
       role="toolbar"
       aria-label="Canvas tools"
       aria-orientation="vertical"
@@ -235,6 +339,14 @@ export function CanvasTools({ canvasId, actor }: { canvasId: string; actor: Acto
       // hidden from it (only when something is).
       onContextMenu={(e) => showMenu(e, "the rail")}
     >
+      <div
+        className="tool-rail-grip"
+        role="separator"
+        aria-label="Drag to move toolbar (double-click to reset)"
+        title="Drag to move toolbar · double-click to reset"
+        onPointerDown={onGripPointerDown}
+        onDoubleClick={resetRailPos}
+      />
       {TOOLS.map((t) => (
         <div key={t.tool} className="tool-slot" data-tool={t.tool}>
           <button
@@ -371,7 +483,23 @@ export function CanvasTools({ canvasId, actor }: { canvasId: string; actor: Acto
           here — files, a site, a Google Doc, a canvas. It was three buttons
           and a hidden fourth; the popover reads what it is given and says
           what it would do, so one field is enough. See AddPopover. */}
-      {adding && adding !== "file" && <Suspense fallback={null}><AddPopover canvasId={canvasId} actor={actor} onFiles={() => fileInput.current?.click()} /></Suspense>}
+      {adding && adding !== "file" ? (
+        <Suspense fallback={null}><AddPopover canvasId={canvasId} actor={actor} onFiles={() => fileInput.current?.click()} /></Suspense>
+      ) : (
+        <div className="add-door">
+          <button
+            className="tool-btn"
+            data-tip="Add to the canvas — files, a site, a Google Doc, or a canvas"
+            aria-label="Add"
+            aria-pressed={false}
+            onClick={() => useUiStore.getState().setAdding("any")}
+          >
+            <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+              <path d="M9 3v12M3 9h12" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+      )}
       <input
         ref={fileInput}
         type="file"

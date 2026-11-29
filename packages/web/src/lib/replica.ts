@@ -1,4 +1,20 @@
-import type { Actor, CanvasContents, Operation, Canvas } from "@isocan/core";
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+import type { Actor, Capability, CanvasContents, Operation, Canvas } from "@isocan/core";
 
 /**
  * **The browser's replica, made durable** (phase 10).
@@ -47,6 +63,9 @@ export interface StoredReplica {
   queue: StoredWrite[];
   /** Cutover-refused work remains reviewable across visits until explicitly dismissed. */
   migrationRefusals?: import("./writequeue.ts").RefusedWrite[];
+  /** Last confirmed admission capability for this canvas, so a view-only presentation
+   *  opens straight into Viewer on revisit instead of flashing FullScreen then remounting. */
+  capability?: Capability;
   /** ISO, for a human reading the database in devtools. */
   savedAt: string;
 }

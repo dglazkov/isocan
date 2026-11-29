@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { attestedEmail, faceMark } from "@isocan/core";
 import { lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import type { Actor } from "@isocan/core";
@@ -457,6 +473,16 @@ export function IdentityMenu({
           title="The agents you have, and whether anything could answer for one right now"
           onClick={() => setBench(true)}
         />
+        <Action
+          icon={<SettingsMark />}
+          label="Settings…"
+          note="Preferences, sticky header, models, integrations and memory."
+          title="Open Settings"
+          onClick={() => {
+            useUiStore.getState().setSettingsOpen(true);
+            onClose();
+          }}
+        />
         {canvasId && (
           <Action
             icon={<MachineMark />}
@@ -616,6 +642,8 @@ export function IdentityMenu({
                     disabled={refused}
                     onChange={(e) => {
                       setExperiment(entry.id, e.target.checked);
+                      // A refinement that is the default once its parent is asked for comes on with it (exact phase 2).
+                      if (e.target.checked) for (const child of EXPERIMENTS) if (child.under === entry.id && child.withParent) setExperiment(child.id, true);
                       void loadExperiments();
                     }}
                   />
@@ -721,6 +749,16 @@ const KeyMark = () => (
   <Mark>
     <circle cx="5.2" cy="10.8" r="2.8" />
     <path d="M7.2 8.8 13.6 2.4M11.4 4.6l1.8 1.8M9.6 6.4l1.4 1.4" />
+  </Mark>
+);
+
+/** Sliders: full application settings. */
+const SettingsMark = () => (
+  <Mark>
+    <path d="M2.4 4.5h11.2M2.4 8h11.2M2.4 11.5h11.2" />
+    <circle cx="5.5" cy="4.5" r="1.4" fill="var(--card)" />
+    <circle cx="10.5" cy="8" r="1.4" fill="var(--card)" />
+    <circle cx="6.5" cy="11.5" r="1.4" fill="var(--card)" />
   </Mark>
 );
 

@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { useChatDraft } from "../lib/chatdraft.ts";
 import "./command-chip.css";
 import { modules } from "../modules.ts";
@@ -30,6 +46,7 @@ const ChatTidy = lazy(() => import("./ChatTidy.tsx"));
 
 const DesignComment = lazy(() => import("./DesignComment.tsx").then((module) => ({ default: module.DesignComment })));
 const DesignComparisonComment = lazy(() => import("./DesignComparisonComment.tsx").then((module) => ({ default: module.DesignComparisonComment })));
+const HouseCommentMetaView = lazy(() => import("./shell/PlanView.tsx").then((module) => ({ default: module.HouseCommentMetaView })));
 import type { Actor, CanvasContents, Comment, CommentThread, Item } from "@isocan/core";
 import { benchJoinAsk, isGroupItem, isSystemActor, laneFor, mainThread, parseSlashCommand, workedFor, shortcut } from "@isocan/core";
 import { postToMain } from "../lib/mainthread.ts";
@@ -712,7 +729,8 @@ function Panel({
                   cards especially, which are the tallest thing here. */}
               <CommentFold comment={comment}>
                 <div className="body">
-                  {comment.designDecision ? <Suspense fallback={<p>Reading design decision…</p>}><DesignComparisonComment comment={comment} canvasId={canvasId} actor={actor} threadId={thread!.id} /></Suspense> : comment.design ? <Suspense fallback={<p>Reading design record…</p>}><DesignComment comment={comment} /></Suspense> : <><CommandChip body={comment.body} /><Markdown rehypePlugins={chips}>{withoutCommand(comment.body)}</Markdown></>}
+                  {comment.designDecision ? <Suspense fallback={<p>Reading design decision…</p>}><DesignComparisonComment comment={comment} canvasId={canvasId} actor={actor} threadId={thread!.id} /></Suspense> : comment.design ? <Suspense fallback={<p>Reading design record…</p>}><DesignComment comment={comment} /></Suspense> : <><CommandChip body={comment.body} /><Markdown rehypePlugins={chips}>{withoutCommand(comment.body.replace(/\n*<!--\s*isocan:house-meta:[\s\S]*?-->\s*$/, ""))}</Markdown></>}
+                  {comment.body.includes("<!-- isocan:house-meta:") && <Suspense fallback={null}><HouseCommentMetaView body={comment.body} /></Suspense>}
                 </div>
                 {!onOpenItem && canvas && thread && <LaneChips canvas={canvas} thread={thread} comment={comment} />}
                 {comment.context && <ContextManifestView manifest={comment.context} comment={{ threadId: thread.id, commentId: comment.id }} />}

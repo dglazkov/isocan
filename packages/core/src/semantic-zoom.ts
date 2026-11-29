@@ -1,4 +1,20 @@
 /**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
  * **Semantic Zoom** — a short, model-written summary of a text node, a group
  * or an area, drawn where its words are too small to read
  * (`docs/projects/semantic-zoom/`, design.md §3, §4, §5 and §7). An experiment: the web asks for nothing unless a
@@ -21,6 +37,7 @@ import { groupDescendants, isGroupItem } from "./canvas-groups.ts";
 import { isDrawingItem } from "./drawing.ts";
 import type { JsonSchema } from "./jev.ts";
 import type { CanvasContents, Item } from "./model.ts";
+import { modelFor } from "./models.ts";
 import { isTextItem, textDrawSize, TEXT_SIZE } from "./textnode.ts";
 
 /** Bumped on any change to the prompt's words; part of every content key, so a bump re-summarises everything at once, on purpose. */
@@ -50,9 +67,10 @@ export const SUMMARY_QUIET_MS = 30_000;
  * The model a summary asks for when `ISOCAN_SUMMARY_MODEL` names none and the
  * home's text key is Claude's: the cheapest tier. A summary is a short,
  * high-volume, low-stakes call; `/api/text`'s own default is the most capable
- * tier, which is wrong for this (design §7).
+ * tier, which is wrong for this (design §7). The id is the manifest's
+ * `summary` row (`models.ts`).
  */
-export const SUMMARY_MODEL = "claude-haiku-5-5";
+export const SUMMARY_MODEL = modelFor("summary").id;
 
 /**
  * The system line a summary is asked under. `/api/text`'s generator sends a
@@ -148,6 +166,8 @@ export interface SummaryEntry {
 /** `GET` answers the entries it holds, by the key that was asked about. */
 export interface SummaryRead {
   summaries: Record<string, SummaryEntry>;
+  /** False when this home cannot make summaries for this caller (no text model key and no personal key, or owner-only spend), so a client reads cached summaries without issuing failing makes. */
+  canMake?: boolean;
 }
 
 /** `POST`'s answer while the source is still settling: ask again after `retryAfterMs`. */

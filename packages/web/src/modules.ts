@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { Suspense, createElement, lazy, type ComponentType, type ReactNode } from "react";
 import {
   moduleSlug,
@@ -96,6 +112,20 @@ const BEHIND_EXPERIMENT: Record<string, string> = {
   anatomy: "modules.anatomy",
   mood: "moodboard",
   motion: "motion",
+  exact: "exact",
+  describe: "modules.describe",
+  video: "modules.video",
+  audio: "modules.audio",
+  model3d: "modules.model3d",
+  workbench: "modules.workbench",
+  memory: "modules.memory",
+  image: "modules.image",
+  research: "modules.research",
+  "media-edit": "modules.media-edit",
+  "design-system": "modules.design-system",
+  workspace: "modules.workspace",
+  clipper: "modules.clipper",
+  prototype: "modules.prototype",
 };
 
 /**
@@ -117,6 +147,20 @@ const EXPERIMENT_HALVES: Record<string, () => Promise<{ default: ShellModule }>>
   "modules.anatomy": () => import("@isocan/anatomy/web") as Promise<{ default: ShellModule }>,
   moodboard: () => import("@isocan/mood/web") as Promise<{ default: ShellModule }>,
   motion: () => import("@isocan/motion/web") as Promise<{ default: ShellModule }>,
+  exact: () => import("@isocan/exact/web") as Promise<{ default: ShellModule }>,
+  "modules.describe": () => import("@isocan/describe/web") as Promise<{ default: ShellModule }>,
+  "modules.video": () => import("@isocan/video/web") as Promise<{ default: ShellModule }>,
+  "modules.audio": () => import("@isocan/audio/web") as Promise<{ default: ShellModule }>,
+  "modules.model3d": () => import("@isocan/model3d/web") as Promise<{ default: ShellModule }>,
+  "modules.workbench": () => import("@isocan/workbench/web") as Promise<{ default: ShellModule }>,
+  "modules.memory": () => import("@isocan/memory/web") as Promise<{ default: ShellModule }>,
+  "modules.image": () => import("@isocan/image/web") as Promise<{ default: ShellModule }>,
+  "modules.research": () => import("@isocan/research/web") as Promise<{ default: ShellModule }>,
+  "modules.media-edit": () => import("@isocan/media-edit/web") as Promise<{ default: ShellModule }>,
+  "modules.design-system": () => import("@isocan/design-system/web") as Promise<{ default: ShellModule }>,
+  "modules.workspace": () => import("@isocan/workspace/web") as Promise<{ default: ShellModule }>,
+  "modules.clipper": () => import("@isocan/clipper/web") as Promise<{ default: ShellModule }>,
+  "modules.prototype": () => import("@isocan/prototype/web") as Promise<{ default: ShellModule }>,
 };
 
 /**

@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { groupAncestors, groupDropPolicy, groupDropTarget, groupScopedRoot, groupScopeRoots, groupUnderStack, isGroupItem } from "@isocan/core";
 import { frameGap, groupsEnabled, leaveGroupAtPoint, scopedHit } from "../lib/canvasgroups.ts";
 /** The hover outline's module (`lib/aim.ts`), fetched on the first pointer move
@@ -123,8 +139,8 @@ import { CursorGlow } from "./CursorGlow.tsx";
 const CanvasThemeLayer = lazy(() =>
   import("./CanvasThemeLayer.tsx").then((m) => ({ default: m.CanvasThemeLayer })),
 );
-import { InkLayer, SketchBar } from "./InkLayer.tsx";
-import { EdgeRadar } from "./EdgeRadar.tsx";
+import { InkLayer, SketchBar } from "./LazyInkLayer.tsx";
+import { EdgeRadar } from "./LazyEdgeRadar.tsx";
 
 // WebKit-only trackpad pinch event; not in the standard TS DOM lib.
 interface GestureEvent extends UIEvent {

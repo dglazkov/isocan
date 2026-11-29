@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { envTextGenerator, textProvider, type JsonSchema, type TextImage, type TextProvider } from "@isocan/core/jev";
 import { TEXT_PER_MINUTE, TEXT_UPSTREAM } from "@isocan/core/text";
 import { KeyFileRefused, resolveTextKey } from "@isocan/core/keystore";
@@ -102,6 +118,8 @@ interface OwnAsk {
   model?: (provider: TextProvider) => string | undefined;
   fallbacks?: boolean;
   images?: readonly TextImage[];
+  /** Per-user BYOK override (Open Stitch phase 0.3): spends the caller's own key instead of the home's. */
+  overrideKey?: { key: string; provider: TextProvider };
 }
 
 const WINDOW_MS = 60_000;
@@ -175,12 +193,14 @@ export class TextModel {
    * the provider's words, never the key.
    */
   async write(request: { prompt: string; schema: JsonSchema }, own: OwnAsk = {}): Promise<Written> {
-    const resolved = this.resolve();
+    const resolved = own.overrideKey
+      ? { key: own.overrideKey.key, source: "env" as const, provider: own.overrideKey.provider }
+      : this.resolve();
     if (!resolved) throw new Error("the text model has no key");
     const { key } = resolved;
-    const named = this.opts.provider ? this.opts.provider() : undefined;
+    const named = own.overrideKey ? undefined : (this.opts.provider ? this.opts.provider() : undefined);
     const provider = named ?? resolved.provider ?? textProvider(key);
-    const model = own.model?.(provider) ?? (this.opts.model ? this.opts.model() : undefined) ?? resolved.model;
+    const model = own.model?.(provider) ?? (this.opts.model ? this.opts.model() : undefined) ?? ("model" in resolved ? resolved.model : undefined);
     // Read what each answer says it cost, on a copy, so the generator reads the answer as it always did.
     let usage: Written["usage"];
     const send = this.opts.fetch ?? globalThis.fetch;

@@ -64,6 +64,7 @@
   /* Pond and Zen garden (living grounds phase 4): the means of their stills. */
   --theme-pond: #102625;
   --theme-zen: #b5ac9a;
+  --theme-stitch: #f1f3f4;
   /* Deep space (#195). The same value on either ground, deliberately: a
      starfield is a PICTURE, not a surface that follows the app's theme, and a
      white sky is a different picture rather than a light-mode one. Declared in
@@ -267,6 +268,8 @@
      stage.ts is the same number, and floats.test.ts holds them together —
      framing reserves this, so a drift means items parked under the chrome. */
   --topbar: 54px;
+  /* The left dock's width (`PANEL_WIDTH` in stage.ts). */
+  --panel-w: 340px;
   /* Snapping feedback: blue says "aligned to this line", purple says "these
      two gaps are equal". */
   --guide-spacing: #8b46e0;
@@ -415,6 +418,7 @@
   /* Pond and Zen garden (living grounds phase 4): the means of their stills. */
   --theme-pond: #102625;
   --theme-zen: #b5ac9a;
+  --theme-stitch: #f1f3f4;
   /* Deep space (#195). The same value on either ground, deliberately: a
      starfield is a PICTURE, not a surface that follows the app's theme, and a
      white sky is a different picture rather than a light-mode one. Declared in
@@ -705,7 +709,8 @@ img { height: auto; }
 .identity-popover {
   position: absolute; top: calc(100% + 8px); right: 0; z-index: var(--z-popover);
   width: 260px; padding: 12px;
-  background: var(--glass);
+  /* Layer the glass sheen over solid --card so dense menus (Share, Profile) stay crisp over bright canvas items. */
+  background: var(--glass), var(--card);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
   border: 1px solid var(--glass-border); border-radius: 10px;
@@ -880,6 +885,14 @@ img { height: auto; }
 @media (max-width: 480px) {
   .identity-popover,
   .identity-popover:has(> .terminal-menu) { position: fixed; top: auto; left: 16px; right: 16px; width: auto; margin-top: 8px; }
+  /* Inside `.bar-cluster.floats`, `backdrop-filter` makes the cluster a
+     containing block for `position: fixed`; anchor against the right edge of
+     the cluster and size against the viewport instead. */
+  .bar-cluster .identity-popover,
+  .bar-cluster .identity-popover:has(> .terminal-menu) {
+    position: absolute; top: calc(100% + 8px); left: auto; right: 0;
+    width: calc(100vw - 2 * var(--edge)); margin-top: 0;
+  }
 }
 .terminal-menu { display: flex; flex-direction: column; gap: 10px; }
 /* The line itself: monospace, selectable, and allowed to wrap — the address
@@ -1332,6 +1345,20 @@ img { height: auto; }
      read as tighter to the top than to the left. */
   height: var(--pill-h); padding: var(--pill-inset);
 }
+/* Optional OS1-style single full-width sticky header (Settings → Preferences → Sticky header). */
+.toolbar[data-sticky="true"] {
+  position: fixed; top: 0; left: 0; right: 0; height: 44px;
+  padding: 0 12px;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border-bottom: 1px solid var(--glass-border);
+  pointer-events: auto;
+}
+.toolbar[data-sticky="true"] .bar-cluster {
+  background: transparent; border-color: transparent; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+}
 /* Inside a cluster the buttons stop being boxes. The cluster is the box, and
    a bordered chip inside a bordered pill is two frames around one control —
    the "nested box" that made the old bar read as heavy. What a button keeps
@@ -1595,8 +1622,9 @@ img { height: auto; }
    as put down rather than let go (the settle is `.item`'s own transition) —
    and reduced motion swaps it instantly. */
 .item.lifted { box-shadow: var(--shadow-lift); transition-duration: 120ms; z-index: 2; }
+.item.make-room-shifted { transition: left 140ms cubic-bezier(0.2, 0, 0, 1), top 140ms cubic-bezier(0.2, 0, 0, 1); }
 @media (prefers-reduced-motion: reduce) {
-  .item, .item.lifted { transition: none; }
+  .item, .item.lifted, .item.make-room-shifted { transition: none; }
 }
 /* The read-only canvas (roles phase 1): nothing here is a handle, so nothing
    here wears a grab cursor. The daemon refuses the write; this stops the
@@ -2896,6 +2924,8 @@ img { height: auto; }
   display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; flex: none; padding: 10px 12px;
   border-top: 1px solid var(--line-soft);
 }
+.main-panel form .mention-input { border-color: transparent; outline: none; }
+.main-panel form .btn.primary { border-radius: 999px; }
 
 /* #item reference as a card — the Claude-Artifact idiom, so it's familiar. */
 .mt-card {
@@ -3434,6 +3464,14 @@ button.mt-card:hover { border-color: var(--accent); }
 @media (max-width: 460px) {
   .minimap-dock:not(.folded) { bottom: calc(var(--edge) + var(--zoom-row) + 8px); }
 }
+/* With the left dock open (340px + 20px = 360px), the map's right edge shifts
+   by 340px to 528px, moving the zoom-row collision from 460px to 460 + 340 =
+   800px. Lift above the zoom row across the same margin. */
+@media (max-width: 800px) {
+  .canvas-page:has(> .dock-panel) .minimap-dock:not(.folded) {
+    bottom: calc(var(--edge) + var(--zoom-row) + 8px);
+  }
+}
 .minimap-panel {
   /* Claimed back from the dock above — this one is drawn, so it is clickable
      (the folded rule below hands it straight back). */
@@ -3731,9 +3769,12 @@ button.mt-card:hover { border-color: var(--accent); }
   display: flex; flex-direction: column; gap: 8px;
   pointer-events: none;
 }
-.module-overlays-left { left: calc(var(--edge) + 44px); }
-.module-overlays-right { right: calc(var(--edge) + 44px); }
+.module-overlays-left { left: calc(var(--edge) + 56px); }
+.module-overlays-right { right: calc(var(--edge) + 60px); }
 .module-overlay { pointer-events: auto; position: relative; display: flex; flex-direction: column; }
+/* Hide empty overlay shells when a module's overlay component returns null —
+   without this, <FloatingHandles /> alone renders a hollow glass pill beside the rail. */
+.module-overlay:not(:has(> :not(.float-handle))) { display: none; }
 
 .tool-rail {
   position: absolute; right: var(--edge); top: var(--edge); bottom: var(--edge);
@@ -3897,13 +3938,17 @@ button.mt-card:hover { border-color: var(--accent); }
 
 /* ---------- trash panel ---------- */
 .trash-panel {
-  position: absolute; top: 48px; right: 0; bottom: 0; width: 300px; z-index: var(--z-dock);
+  position: absolute; top: calc(var(--topbar) + var(--edge)); right: 76px;
+  bottom: calc(var(--edge) + 53px); width: 300px; z-index: var(--z-dock);
   background: var(--glass);
   -webkit-backdrop-filter: var(--glass-filter);
   backdrop-filter: var(--glass-filter);
-  border-left: 1px solid var(--glass-border);
+  border: 1px solid var(--glass-border); border-radius: var(--r-float);
   box-shadow: var(--shadow-glass);
-  display: flex; flex-direction: column;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+@media (max-width: 639px) {
+  .trash-panel { left: var(--edge); right: var(--edge); width: auto; }
 }
 .trash-panel header { display: flex; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line-soft); font-weight: 600; }
 .trash-panel header .spacer { flex: 1; }
@@ -4069,7 +4114,7 @@ button.mt-card:hover { border-color: var(--accent); }
 .file-card-text i { font-style: normal; font-size: 10.5px; color: var(--ink-soft); }
 
 /* ---------- remote cursors (presence) ---------- */
-.remote-cursor { position: absolute; display: flex; flex-direction: column; align-items: flex-start; }
+.remote-cursor { position: absolute; display: flex; flex-direction: column; align-items: flex-start; width: max-content; }
 /* Your own, drawn like everyone else's. Fixed rather than absolute because it
    follows the POINTER, not the world; inert, because it is a picture of your
    hand and must never eat the click your hand is making. */
@@ -5506,7 +5551,7 @@ button.mt-card:hover { border-color: var(--accent); }
   transform: translateX(-50%);
   bottom: 16px;
   z-index: var(--z-float);
-  width: min(760px, calc(100vw - 32px));
+  width: min(760px, calc(100vw - 440px));
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -5525,35 +5570,33 @@ button.mt-card:hover { border-color: var(--accent); }
   font-size: 13px;
   padding: 12px;
 }
-/* With the Chat as the bottom bar, History takes the top instead — under the
-   top bar's clusters (`.toolbar`: `--edge` down, 34px tall) with a gap —
-   because the bar sits higher than it and covered the rail (`Scrubber`). */
-.scrubber.at-top { bottom: auto; top: calc(var(--edge) + 34px + 12px); }
+@media (max-width: 759px) {
+  .scrubber { width: calc(100vw - 32px); }
+}
 
-/* ---------- what's new ---------- */
-/* **The day in the margin, the notes as prose.** In a narrow column every
-   line wrapped three times; given width, a date is a label you skim past and
-   the sentences read at a comfortable measure. Collapses to stacked rows
-   where there is no room for two. */
-.news-day {
-  display: grid; grid-template-columns: 132px minmax(0, 1fr);
-  gap: 0 20px; padding: 12px 0;
-  border-top: 1px solid var(--line-soft);
+/* Transient menus, hover peeks and toasts portalled to `document.body` sit at
+   `--z-popover` (40) or `--z-toast` (45) on the canvas, which leaves them
+   underneath full-screen covers (`.workbench`, `.fullscreen`, `.module-page` at
+   `--z-fullscreen`: 55). Lift them over covers whenever one is mounted while
+   keeping dialogs (`--z-dialog`: 100) strictly above everything. */
+body:has(.workbench) .mention-menu,
+body:has(.fullscreen) .mention-menu,
+body:has(.module-page) .mention-menu,
+body:has(.workbench) .hover-card,
+body:has(.fullscreen) .hover-card,
+body:has(.module-page) .hover-card,
+body:has(.workbench) .wb-peek,
+body:has(.fullscreen) .wb-peek,
+body:has(.module-page) .wb-peek,
+body:has(.workbench) .context-menu,
+body:has(.fullscreen) .context-menu,
+body:has(.module-page) .context-menu,
+body:has(.workbench) .proposal-toast,
+body:has(.fullscreen) .proposal-toast,
+body:has(.module-page) .proposal-toast {
+  z-index: var(--z-modal);
 }
-.news-day:first-child { border-top: none; padding-top: 2px; }
-.news-day h3 {
-  margin: 0; font-size: 10.5px; font-weight: 700;
-  letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft);
-  padding-top: 3px;
-}
-.news-day ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; }
-/* Near the body measure, so a note reads as a sentence rather than as a row
-   in a table. */
-.news-day li { font-size: 13.5px; line-height: 1.55; max-width: 62ch; }
-@media (max-width: 620px) {
-  .news-day { grid-template-columns: minmax(0, 1fr); gap: 6px; }
-  .news-day h3 { padding-top: 0; }
-}
+
 /**
  * **The canvas, while you are standing in its past.**
  *
@@ -5962,7 +6005,8 @@ button.mt-card:hover { border-color: var(--accent); }
 .item.canvas-group .group-brief p { white-space: normal; margin: 0; }
 .item.canvas-group .group-brief p + p { margin-top: 0.5em; }
 .group-member-count { flex-shrink: 0; margin-left: auto; padding-left: 16px; font-size: 14px; font-weight: 400; }
-.canvas-group-scope { position: absolute; top: 62px; left: 16px; z-index: var(--z-bar); display: flex; align-items: center; padding: 6px; gap: 5px; max-width: calc(100% - 100px); overflow-x: auto; }
+.canvas-group-scope { position: absolute; top: calc(var(--topbar) + var(--edge)); left: calc(var(--edge) + 56px); z-index: var(--z-bar); display: flex; align-items: center; padding: 6px; gap: 5px; max-width: calc(100% - 156px); overflow-x: auto; }
+.canvas-page:has(> .dock-panel) .canvas-group-scope { left: calc(var(--edge) + var(--panel-w) + 12px); max-width: calc(100% - var(--panel-w) - 112px); }
 .canvas-group-scope button { white-space: nowrap; border: 0; background: transparent; color: var(--ink); cursor: pointer; padding: 6px 9px; }
 .canvas-group-scope button[aria-current] { font-weight: 700; color: var(--accent-text); }
 .canvas-group-form { display: flex; flex-direction: column; gap: 14px; padding: 20px; }

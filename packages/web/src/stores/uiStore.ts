@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import type { CursorSignal, GroupAim, GroupBox, TextAnchor } from "@isocan/core";
 import { create } from "zustand";
 import { shallow } from "zustand/shallow";
@@ -9,6 +25,7 @@ import type { Guide, SpacingGuide } from "../lib/snap.ts";
 import type { Viewport } from "../lib/viewport.ts";
 import { chooseMinimap, minimapShown, narrowNow, type MinimapFold } from "../lib/minimapfold.ts";
 import { readChatAt, type ChatAt } from "../lib/chatplace.ts";
+import { AUTO_ADVANCE_DEFAULT_S, autoAdvanceSeconds as clampAutoAdvance } from "../lib/presenting.ts";
 
 /** The pointer tools on the right rail. */
 export type Tool = "select" | "hand" | "comment" | "zoom" | "pen" | "text";
@@ -108,6 +125,12 @@ interface UiStore {
   selectedItemIds: string[];
   fannedItemId: string | null;
   drag: DragState | null;
+  /** Live neighbour displacements while Option/Alt is held during a drag (ADR 0288). */
+  makeRoomOffsets: ReadonlyMap<string, { dx: number; dy: number }> | null;
+  setMakeRoomOffsets: (offsets: ReadonlyMap<string, { dx: number; dy: number }> | null) => void;
+  /** Item lifted by a 200ms stationary press-and-hold before drag travel begins (ADR 0289). */
+  holdLiftedId: string | null;
+  setHoldLiftedId: (id: string | null) => void;
   resize: ResizeState | null;
   /** A group gesture's live boxes. `lift` is set by a pointer drag once the
    * press has become one — the gesture's roots, so a dragged group lifts its
@@ -224,10 +247,28 @@ interface UiStore {
   minimapFold: MinimapFold;
   /** Whether the dot grid lights up under the pointer. */
   cursorGlow: boolean;
+  /** Pin the top floating clusters into a single full-width OS1-style sticky header. */
+  stickyHeader: boolean;
+  setStickyHeader: (on: boolean) => void;
+  /** Pure full-screen Chat mode covering the canvas with a centered 640px thread. */
+  chatFullScreen: boolean;
+  setChatFullScreen: (on: boolean) => void;
+  /** The full Settings modal (Profile, Preferences, Models, Integrations, Memory). */
+  settingsOpen: boolean;
+  setSettingsOpen: (on: boolean) => void;
   /** Full screen shows the slide's speaker note to the presenter (N). A
    *  mode you flip, remembered per browser like the minimap. */
   presenterNotes: boolean;
   setPresenterNotes: (on: boolean) => void;
+  /** Full screen turns the deck by itself, looping from the last slide to
+   *  the first. This tab's, and only while it lasts: pressing play is an act,
+   *  so a reload does not start a deck turning on its own. */
+  autoAdvance: boolean;
+  setAutoAdvance: (on: boolean) => void;
+  /** Seconds between slides when it does — remembered per browser, like the
+   *  notes, so a presenter's pace is there next time. */
+  autoAdvanceSeconds: number;
+  setAutoAdvanceSeconds: (seconds: number) => void;
   /** The docked files panel — the canvas as a list of files. Shares the left
    * dock with the main thread (see lib/panels.ts). */
   filesPanelOpen: boolean;
@@ -279,6 +320,11 @@ interface UiStore {
    * where its playhead is standing lives in `canvasStore.past`, because that
    * is canvas state and every reader of the canvas has to see it. */
   historyOpen: boolean;
+  /** Transient Hide-UI mode (`⌘\` / `Ctrl+\`): tucks away chrome while keeping
+   *  the canvas live. Never persisted across reloads. */
+  uiHidden: boolean;
+  setUiHidden: (hidden: boolean) => void;
+  toggleUiHidden: () => void;
   /** Controls this browser has hidden — ids from `lib/chrome.ts`. Local, per
    *  browser, like the theme: taste, not a canvas fact. */
   hiddenChrome: string[];
@@ -432,6 +478,7 @@ interface UiStore {
 const INK_KEY = "isocan.ink";
 const MINIMAP_KEY = "isocan.minimap";
 const PRESENTER_NOTES_KEY = "isocan.presenterNotes";
+const AUTO_ADVANCE_KEY = "isocan.autoAdvanceSeconds";
 const PANEL_WIDTH_KEY = "isocan.panelWidth";
 const WB_AGENTS_WIDTH_KEY = "isocan.wb.agents.width";
 /** The workbench agent column's floor — V1's fixed grid, now the reset. */
@@ -522,6 +569,7 @@ const HIDDEN_CHROME_KEY = "isocan.hiddenChrome";
 const EXPERIMENTS_KEY = "isocan.experiments";
 /** The cursor glow, which some people find delightful and some find busy. */
 const GLOW_KEY = "isocan.cursorGlow";
+const STICKY_HEADER_KEY = "isocan.stickyHeader";
 const LIVE_DOCS_KEY = "isocan.liveDocs";
 
 /** A list of ids in local storage; anything unreadable is the empty list,
@@ -551,6 +599,15 @@ function readHiddenChrome(): string[] {
 
 function writeHiddenChrome(ids: string[]): void {
   writeIdList(HIDDEN_CHROME_KEY, ids);
+}
+
+function readAutoAdvanceSeconds(): number {
+  try {
+    const raw = localStorage.getItem(AUTO_ADVANCE_KEY);
+    return raw === null ? AUTO_ADVANCE_DEFAULT_S : clampAutoAdvance(raw);
+  } catch {
+    return AUTO_ADVANCE_DEFAULT_S;
+  }
 }
 
 function readFlag(key: string, fallback: boolean): boolean {
@@ -700,6 +757,10 @@ export const useUiStore = create<UiStore>((set, get) => {
     selectedItemIds: [],
     fannedItemId: null,
     drag: null,
+    makeRoomOffsets: null,
+    setMakeRoomOffsets: (makeRoomOffsets) => set({ makeRoomOffsets }),
+    holdLiftedId: null,
+    setHoldLiftedId: (holdLiftedId) => set({ holdLiftedId }),
     resize: null,
     groupPreview: null,
     groupDropTargetId: null,
@@ -743,7 +804,14 @@ export const useUiStore = create<UiStore>((set, get) => {
     minimapOpen: minimapShown(minimapFold),
     minimapFold,
     cursorGlow: readFlag(GLOW_KEY, true),
+    stickyHeader: readFlag(STICKY_HEADER_KEY, false),
+    chatFullScreen: false,
+    setChatFullScreen: (chatFullScreen) => set({ chatFullScreen }),
+    settingsOpen: false,
+    setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
     presenterNotes: readFlag(PRESENTER_NOTES_KEY, false),
+    autoAdvance: false,
+    autoAdvanceSeconds: readAutoAdvanceSeconds(),
     panelWidth: readPanelWidth(),
     panelResizing: false,
     panning: false,
@@ -757,6 +825,9 @@ export const useUiStore = create<UiStore>((set, get) => {
     followingActorId: null,
     marksOpen: false,
     historyOpen: false,
+    uiHidden: false,
+    setUiHidden: (uiHidden) => set({ uiHidden }),
+    toggleUiHidden: () => set((s) => ({ uiHidden: !s.uiHidden })),
     hiddenChrome: readHiddenChrome(),
     experiments: readIdList(EXPERIMENTS_KEY),
     collapsedComments: [],
@@ -967,9 +1038,23 @@ export const useUiStore = create<UiStore>((set, get) => {
       writeFlag(PRESENTER_NOTES_KEY, presenterNotes);
       set({ presenterNotes });
     },
+    setAutoAdvance: (autoAdvance) => set({ autoAdvance }),
+    setAutoAdvanceSeconds: (seconds) => {
+      const autoAdvanceSeconds = clampAutoAdvance(seconds);
+      try {
+        localStorage.setItem(AUTO_ADVANCE_KEY, String(autoAdvanceSeconds));
+      } catch {
+        // Private mode or blocked storage: the pace holds for this tab.
+      }
+      set({ autoAdvanceSeconds });
+    },
     setCursorGlow: (cursorGlow) => {
       writeFlag(GLOW_KEY, cursorGlow);
       set({ cursorGlow });
+    },
+    setStickyHeader: (stickyHeader) => {
+      writeFlag(STICKY_HEADER_KEY, stickyHeader);
+      set({ stickyHeader });
     },
     setMinimapOpen: (open) => {
       const { fold, store } = chooseMinimap(get().minimapFold, open);

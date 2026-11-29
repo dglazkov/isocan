@@ -1,6 +1,25 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import "./chat-bar.css";
-import { useEffect, useRef, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
+import { lazy, Suspense, useEffect, useRef, type FocusEvent, type KeyboardEvent, type PointerEvent } from "react";
 import type { Actor } from "@isocan/core";
+
+const PromptPill = lazy(() => import("./shell/PromptPill.tsx"));
+const AgentDock = lazy(() => import("./shell/AgentDock.tsx"));
 import { mainThread } from "@isocan/core";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { useUiStore } from "../stores/uiStore.ts";
@@ -18,7 +37,16 @@ import { ChatHandle } from "./ChatHandle.tsx";
  */
 export default function ChatPlace({ canvasId, actor }: { canvasId: string; actor: Actor }) {
   const at = useUiStore((s) => s.chatAt);
+  const stitchShell = useUiStore((s) => s.experiments.includes("shell.stitch"));
   if (chatHiddenNow()) return null;
+  if (stitchShell) {
+    return (
+      <Suspense fallback={null}>
+        <PromptPill canvasId={canvasId} actor={actor} />
+        <AgentDock canvasId={canvasId} actor={actor} />
+      </Suspense>
+    );
+  }
   return at === "bottom" ? <ChatBar canvasId={canvasId} actor={actor} /> : <ChatHandle canvasId={canvasId} />;
 }
 

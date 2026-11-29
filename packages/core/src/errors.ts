@@ -1,4 +1,20 @@
 /**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
  * **The one word for a home-scope refusal**, wherever a refusal already
  * carries a word.
  *
@@ -21,6 +37,7 @@ export const REFUSED = "refused";
 type OpErrorCode =
   | "design-intent-conflict"
   | "edit-conflict"
+  | "precondition-conflict"
   | "unknown-item"
   | "unknown-version"
   | "unknown-thread"
@@ -105,6 +122,21 @@ export class GroupConflictError extends OpValidationError {
   constructor(message: string) {
     super("group-conflict", message);
     this.name = "GroupConflictError";
+  }
+}
+
+/** An item op's `expect` precondition disagreed with the item's live state (HTTP 409). */
+export class PreconditionConflictError extends OpValidationError {
+  constructor(
+    public readonly itemId: string,
+    message: string,
+    public readonly details?: {
+      expected?: { versionId?: string; contentHash?: string; updatedAt?: string };
+      actual?: { versionId?: string; contentHash?: string; updatedAt?: string };
+    },
+  ) {
+    super("precondition-conflict", message);
+    this.name = "PreconditionConflictError";
   }
 }
 

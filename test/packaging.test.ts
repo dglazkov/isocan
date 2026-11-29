@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -138,8 +154,8 @@ describe("installable straight from git", () => {
         if (imp === pkg.name) continue;
         // @isocan/server reaches @isocan/cloudstore by dynamic import only on Cloud Run (tested below).
         if (pkg.name === "@isocan/server" && imp === "@isocan/cloudstore") continue;
-        // Build-time modules are coupled exclusively by the two module lists (test/modules.test.ts).
-        if ((pkg.name === "@isocan/web" || pkg.name === "@isocan/cli") && moduleNames.has(imp)) continue;
+        // Build-time modules are coupled exclusively by the three module lists (test/modules.test.ts).
+        if ((pkg.name === "@isocan/web" || pkg.name === "@isocan/cli" || pkg.name === "@isocan/server") && moduleNames.has(imp)) continue;
         if (!runtimeDeclared.has(imp)) {
           missing.push(`${relDir}/package.json is missing runtime dependency "${imp}"`);
         }

@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 export * from "./model.ts";
 export * from "./comment-references.ts";
 export * from "./errors.ts";
@@ -162,3 +178,21 @@ export type * from "./questionnaire.ts";
 export type * from "./design-request.ts";
 export type * from "./design-record.ts";
 export * from "./loop.ts";
+export * from "./models.ts";
+export * from "./jobs.ts";
+export * from "./sizing.ts";
+export * from "./node-chrome.ts";
+export * from "./resize-geometry.ts";
+export * from "./snap-v2.ts";
+export * from "./make-room.ts";
+export * from "./auto-layout-infer.ts";
+export * from "./title-source.ts";
+export * from "./context-menu-model.ts";
+export * from "./failures.ts";
+export * from "./handles.ts";
+export * from "./agent-station.ts";
+export * from "./work-visible.ts";
+export * from "./mention-breaker.ts";
+export * from "./receipts.ts";
+export * from "./context-graph.ts";
+export * from "./voice-choreography.ts";

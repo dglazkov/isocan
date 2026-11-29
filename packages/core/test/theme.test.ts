@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { describe, expect, it } from "vitest";
 import {
   CURSORS,
@@ -131,7 +147,7 @@ describe("the cursor a ground gives everybody", () => {
     /* Phase 4 (10 Oct 2026) amends it, on purpose and by name: a new cursor
        is entry bytes the ceiling cannot hold, so these grounds borrow one, and
        each says from whom. Any other pair sharing a pointer still fails. */
-    const borrows: Partial<Record<string, string>> = { snow: "galaxy", aurora: "desert", pond: "ocean", zen: "desert" };
+    const borrows: Partial<Record<string, string>> = { snow: "galaxy", aurora: "desert", pond: "ocean", zen: "desert", stitch: "galaxy" };
     for (const [ground, from] of Object.entries(borrows)) {
       expect(themeCursorName(ground as (typeof THEMES)[number]), `${ground} borrows ${from}'s cursor`).toBe(themeCursorName(from as (typeof THEMES)[number]));
     }

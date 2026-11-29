@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -230,8 +246,11 @@ describe("spacing", () => {
     // 1490 -> 1720 on 15 Oct 2026 when focus.css landed for FocusHeader,
     // NodeFocusChat, and the Image/DesignSystem/Screen focus studios, all
     // on existing steps (measured at 1,690).
+    // 1720 -> 1800 on 22 Nov 2026 when Open Stitch Phase 1A/2B added lazy
+    // shell sheets (TopNav, HomeInbox, PromptPill, AgentDock, SettingsShell,
+    // HouseMeta), all on existing steps (measured at 1,766).
     expect(spacing.length).toBeGreaterThan(SPACING_STEPS * 4);
-    expect(spacing.length).toBeLessThan(1720);
+    expect(spacing.length).toBeLessThan(1800);
   });
 });
 

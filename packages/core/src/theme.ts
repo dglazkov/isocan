@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import type { MetaPatch } from "./ops.ts";
 
 /**
@@ -96,7 +112,18 @@ export const THEME_PROP = "theme";
  * with items as stones in raked rings. They borrow Ocean's fish and Desert's
  * crescent.
  */
-export const THEMES = ["galaxy", "ocean", "mountains", "farm", "desert", "meadow", "night", "snow", "aurora", "pond", "zen"] as const;
+export const THEMES = ["galaxy", "ocean", "mountains", "farm", "desert", "meadow", "night", "snow", "aurora", "pond", "zen", "stitch"] as const;
+
+/**
+ * Pure CSS surface grounds (ADR 0253): drawn by stylesheet tokens and a crisp
+ * dot grid rather than a JPEG tile, costing zero image bytes on first paint.
+ */
+const SURFACE_THEMES = ["stitch"] as const satisfies readonly CanvasTheme[];
+
+/** True when `theme` is drawn as a CSS surface ground rather than a painted JPEG tile. */
+export function isSurfaceTheme(theme: CanvasTheme | null): boolean {
+  return theme !== null && (SURFACE_THEMES as readonly string[]).includes(theme);
+}
 
 /** One of the seeded grounds. Not a string: a canvas wearing a name nothing
  *  can draw is a blank screen with no way to explain itself. */
@@ -656,4 +683,6 @@ const THEME_CURSOR: Record<CanvasTheme, CanvasCursor> = {
   meadow: "ladybird",
   // Night's pointer IS a firefly: its lantern is a hole the ground glows through.
   night: "firefly",
+  // Stitch borrows galaxy's sparkle (zero new cursor paths in entry bytes).
+  stitch: "sparkle",
 };

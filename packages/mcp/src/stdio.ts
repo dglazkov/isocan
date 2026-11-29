@@ -1,6 +1,23 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { claimSession, connect } from "@isocan/api";
 import { createServer } from "./server.ts";
+import type { McpModule } from "./tools.ts";
 
 /**
  * **Attach the server to stdio and stay up.**
@@ -30,11 +47,12 @@ import { createServer } from "./server.ts";
  * until it says otherwise, and `phases.md` records why that is the default
  * rather than a compromise.
  */
-export async function serveStdio(options: { version?: string } = {}): Promise<void> {
+export async function serveStdio(options: { version?: string; modules?: readonly McpModule[] } = {}): Promise<void> {
   const server = createServer({
     home: (identity, signal) => connect({ ...(identity ? { identity } : {}), ...(signal ? { signal } : {}) }),
     claim: (identity, name) => claimSession({ identity, name }),
     ...(options.version !== undefined ? { version: options.version } : {}),
+    ...(options.modules !== undefined ? { modules: options.modules } : {}),
   });
   await server.connect(new StdioServerTransport());
 }

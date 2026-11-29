@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -220,12 +236,20 @@ export async function claimSessionIdentity(
   const bound = new Set(bindings.map((b) => b.key));
   const session =
     present.find((s) => s.deliberate) ?? present.find((s) => !bound.has(s.key)) ?? present[0]!;
+  const isHouseRoleClaim =
+    typeof options.as === "string" &&
+    !options.as.startsWith("usr_") &&
+    options.as.trim().replace(/^@+/, "").toLowerCase() === "house";
   const op: ActorClaimOp = {
     type: "actor.claim",
     sessionKey: session.key,
-    ...(options.name !== undefined ? { name: options.name } : {}),
+    ...(isHouseRoleClaim
+      ? { name: options.name ?? "house" }
+      : {
+          ...(options.name !== undefined ? { name: options.name } : {}),
+          ...(options.as !== undefined ? { as: options.as } : {}),
+        }),
     ...(options.fresh ? { fresh: true } : {}),
-    ...(options.as !== undefined ? { as: options.as } : {}),
     ...(options.canvasId !== undefined ? { canvasId: options.canvasId } : {}),
   };
   const { envelope } = await client.claimActor(op);

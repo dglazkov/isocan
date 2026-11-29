@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import { spawn } from "node:child_process";
@@ -55,7 +71,7 @@ async function startOtherCopy(): Promise<{ root: string; stop: () => Promise<voi
   // location through /private/var/…, and the daemon reports the latter.
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), "isocan-other-copy-")));
   await fs.cp(path.join(repo, "package.json"), path.join(root, "package.json"));
-  for (const pkg of ["api", "core", "server", "cli", "rc"]) {
+  for (const pkg of ["api", "core", "house-agent", "server", "cli", "rc"]) {
     await fs.cp(path.join(repo, "packages", pkg), path.join(root, "packages", pkg), {
       recursive: true,
     });

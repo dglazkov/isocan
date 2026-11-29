@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -115,6 +131,8 @@ describe("nothing new goes over the wire", () => {
   /** The fields of the web's presence beat — the one message a tab sends
    *  about its cursor. Phase 2 added none. */
   const PRESENCE_FIELDS = ["type", "sessionId", "actor", "cursor", "selection", "textSelection", "signal", "drag"];
+  /** Protocol schema also carries optional `viewport` (Open Stitch Phase 2A Follow-Me). */
+  const PROTOCOL_PRESENCE_FIELDS = [...PRESENCE_FIELDS, "viewport"];
 
   it("the presence message's schema is the one it was", () => {
     const protocol = read("../../core/src/protocol.ts");
@@ -124,7 +142,7 @@ describe("nothing new goes over the wire", () => {
     const open = protocol.indexOf("  | {", start);
     const body = protocol.slice(open, protocol.indexOf("\n    }", open));
     const fields = [...body.matchAll(/^ {6}(\w+)\??:/gm)].map((m) => m[1]);
-    expect(fields).toEqual(PRESENCE_FIELDS);
+    expect(fields).toEqual(PROTOCOL_PRESENCE_FIELDS);
   });
 
   it("the beat the web builds carries the same fields and no more", () => {

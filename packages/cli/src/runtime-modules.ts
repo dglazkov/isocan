@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -30,6 +46,8 @@ export interface LoadedRuntimeModule {
   refused: string | null;
   /** Working-directory templates its cli half offers the rc (proposed: `templates`). */
   templates?: CliModule["templates"];
+  /** The MCP tools its cli half declares, for `isocan mcp` (module API 0.2.12). */
+  tools?: CliModule["tools"];
 }
 
 declare global {
@@ -56,6 +74,7 @@ export async function loadRuntimeModules(home: string, host: CliHost): Promise<L
     registerModuleBase(manifest.name, dir);
     let guide: string | null = null;
     let templates: CliModule["templates"] | undefined;
+    let tools: CliModule["tools"] | undefined;
     if (manifest.guide) {
       try {
         guide = readFileSync(path.join(dir, manifest.guide), "utf8");
@@ -71,12 +90,13 @@ export async function loadRuntimeModules(home: string, host: CliHost): Promise<L
         record?.register?.(host);
         if (!guide && typeof record?.guide === "string") guide = record.guide;
         if (record?.templates?.length) templates = record.templates;
+        if (record?.tools?.length) tools = record.tools;
       } catch (err) {
         loaded.push({ ...row, guide: null, refused: `its cli half would not load — ${(err as Error).message}` });
         continue;
       }
     }
-    loaded.push({ ...row, guide, refused: null, ...(templates ? { templates } : {}) });
+    loaded.push({ ...row, guide, refused: null, ...(templates ? { templates } : {}), ...(tools ? { tools } : {}) });
   }
   return loaded;
 }

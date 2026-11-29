@@ -1,4 +1,20 @@
 /**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
  * Spatial navigation: ⌘/Ctrl + arrow walks the selection from item to item in
  * the direction you point, the way a remote control walks a TV grid.
  *
@@ -98,17 +114,6 @@ function separation(
         orthogonal: orthogonalDistance(current.x, current.width, node.x, node.width),
       };
   }
-}
-
-/** How many items lie that way — what lets the pad say there is more than the
- *  one the key would land on. Counted with `isToward`, so it can never
- *  disagree with where the arrow actually goes. */
-export function countToward(
-  current: Rect,
-  candidates: readonly Rect[],
-  direction: Direction,
-): number {
-  return candidates.filter((n) => n.id !== current.id && isToward(current, n, direction)).length;
 }
 
 /**

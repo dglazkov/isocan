@@ -1,4 +1,20 @@
 /**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
  * **Pure mood-board swatch maths** (`docs/projects/moodboard/design.md` §4,
  * moodboard phase 2). Pixel decoding stays at the edge (browser `<canvas>`,
  * daemon `sharp`, or picture-capable `textModel`); this module owns the
@@ -6,8 +22,10 @@
  * and JSON serialization on `moodSwatches`.
  */
 
-/** Route that computes swatches for an image item on the daemon. */
-export const SWATCHES_ROUTE = "/api/image/swatches";
+/** Route that computes swatches for an image item on the daemon — the mood module's own since 19 Nov 2026 (`/api/m/mood/swatches`). */
+export const SWATCHES_ROUTE = "/api/m/mood/swatches";
+/** Where the swatches route answered before 19 Nov 2026. Forwarded to `SWATCHES_ROUTE`; remove with the release after module API 0.2.12. */
+export const SWATCHES_ROUTE_LEGACY = "/api/image/swatches";
 
 /** Refusal code when neither `sharp` nor a picture-capable text model is available. */
 export const IMAGE_SWATCHES_UNAVAILABLE = "image-swatches-unavailable";

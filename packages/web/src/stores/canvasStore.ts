@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import type { PresenceDrag, TextAttention } from "@isocan/core";
 import { create } from "zustand";
 import { shallow } from "zustand/shallow";
@@ -354,13 +370,14 @@ function render(): void {
 /** Write the replica down. Immediate when there is work in the queue: a
  * queued op is the only copy of a person's gesture in the world. */
 function persist(immediate = false): void {
-  const { canvasId, confirmed, lastSeq, queue, refused } = useCanvasStore.getState();
+  const { canvasId, confirmed, lastSeq, queue, refused, capability } = useCanvasStore.getState();
   if (!canvasId || !confirmed) return;
   const record: StoredReplica = {
     canvasId,
     project: confirmed.project,
     canvas: confirmed.canvas,
     lastSeq,
+    capability,
     migrationRefusals: refused.filter((write) => write.code === "migration-boundary" && write.op),
     queue: queue.map(({ opId, actor, op, at, seq, group, accepted, originGroupMode, stagedBlob }) => ({
       opId,
@@ -1060,6 +1077,7 @@ async function restoreThenOpen(canvasId: string): Promise<void> {
       lastSeq: stored.lastSeq,
       record: view?.project ?? confirmed.project,
       canvas: view?.canvas ?? confirmed.canvas,
+      ...(stored.capability ? { capability: stored.capability } : {}),
     });
     syncCanvas(canvasId, view?.canvas ?? confirmed.canvas, presenceActor?.id);
   }

@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { dispatchReason, namesFor, type Actor, type WatchedLogEntry } from "@isocan/core";
 import type { DaemonRoutes } from "./routes.ts";
 
@@ -32,9 +48,14 @@ export async function waitForResolvedFeedback(
     while (!controller.signal.aborted) {
       const batch = await whileActive(() => client.watchLog({ only: [canvasId], cursors: { [canvasId]: cursor }, waitMs: Math.min(timeoutMs, 30_000) }, controller.signal), controller.signal);
       const snapshot = batch.entries.length ? await whileActive(() => client.snapshot(canvasId, controller.signal), controller.signal) : null;
+      const kinds = batch.entries.length
+        ? await whileActive(() => client.actorKinds().catch(() => ({} as Record<string, string>)), controller.signal)
+        : {};
       if (controller.signal.aborted) break;
+      const isAgent = (id: string) =>
+        kinds[id] === "agent" || Boolean(snapshot?.canvas.agents?.[id]);
       const entries = batch.entries.filter((entry) => dispatchReason(entry.envelope.op, entry.envelope.actor.id, {
-        actorId: actor.id, names: namesFor(actor), ...(snapshot?.joined ? { joined: snapshot.joined } : {}),
+        actorId: actor.id, names: namesFor(actor), isAgent, ...(snapshot?.joined ? { joined: snapshot.joined } : {}),
       }, snapshot?.canvas) !== null);
       cursor = batch.cursors[canvasId] ?? cursor;
       if (entries.length) return { status: "feedback", cursor, entries };

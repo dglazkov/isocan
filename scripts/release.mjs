@@ -82,6 +82,11 @@ export const RELEASE_SCRIPTS = {
   // `isocan motion render` (motion phase 1): the same headless browser, the
   // web app's render page, and the bytes read back.
   "scripts/motion-render.mjs": "motion-render",
+  // `isocan exact doctor|open` (exact phase 0): the person's own Exact, run on
+  // the app directory they named.
+  "scripts/exact-bridge.mjs": "exact-bridge",
+  // `isocan exact live` (exact phase 2): the dev loop, the frames proxy and the paired bridge a canvas page talks to on loopback.
+  "scripts/exact-live.mjs": "exact-live",
 };
 
 /** Where their bundles land, under CLI_BUNDLE_DIR — a directory of their own, because they are a build of their own (see buildCliBundle). */
@@ -94,8 +99,8 @@ const RELEASE_SCRIPTS_DIR = "scripts";
 export const RELEASE_DROPS = [
   ["docs"],
   ["test"],
-  // Plates's tests (adopted as Keel practice `loop`, 5 Oct 2026): the suite for scripts
-  // that are dropped below, so as inert here as `test/`.
+  // The node --test suite for scripts that are dropped below, so as inert
+  // here as `test/`.
   ["tests"],
   [":(glob)packages/**/test/**"],
   // The web app's build inputs. `dist` is what a daemon serves; `public/` is

@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { areaTint, GROUP_STACK, groupDropPolicy, groupDropTarget, groupStackMembers, itemKind, kindFamily, paperOf, reachHeld, stackFan, stackPile, type Actor, type Item } from "@isocan/core";
@@ -117,7 +133,39 @@ export default function GroupStack({ item, canvasId, actor, lifted }: { item: It
     <div ref={ref} className="group-stack">
       <div className="stack-band" style={{ height: s.title }}>
         <span className="stack-title">{item.title}</span>
-        <small className="group-member-count">{members.length} {members.length === 1 ? "item" : "items"}</small>
+        <small className="group-member-count">
+          {all.length > 1 ? `${(((front % all.length) + all.length) % all.length) + 1}/${all.length}` : `${members.length} ${members.length === 1 ? "item" : "items"}`}
+        </small>
+        {all.length > 1 && (
+          <>
+            <button
+              type="button"
+              className="group-stack-toggle"
+              title="Previous card (← or [)"
+              aria-label="Previous card in stack"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                window.dispatchEvent(new CustomEvent(STACK_FLIP, { detail: { groupId: item.id, step: -1 } }));
+              }}
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              className="group-stack-toggle"
+              title="Next card (→ or ])"
+              aria-label="Next card in stack"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                window.dispatchEvent(new CustomEvent(STACK_FLIP, { detail: { groupId: item.id, step: 1 } }));
+              }}
+            >
+              ›
+            </button>
+          </>
+        )}
         {canEdit && <button type="button" className="group-stack-toggle" onPointerDown={(e) => e.stopPropagation()} onClick={() => stackGroup(canvasId, actor, item, false)}>Spread</button>}
       </div>
       <div

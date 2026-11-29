@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync } from "node:fs";
@@ -18,7 +34,7 @@ import {
   type PanelOpResult,
 } from "@isocan/core";
 import { ExtensionPanelSurface } from "../src/components/ExtensionPanel.tsx";
-import { itemFrame, panelFrame, type ContentOrigin } from "../src/lib/frame.ts";
+import { ITEM_FRAME_LINKS, itemFrame, panelFrame, type ContentOrigin } from "../src/lib/frame.ts";
 import {
   bridgePanelFrame,
   clearPanelBridgeCredentials,
@@ -105,7 +121,7 @@ describe("extensions phase 4: the panel frame on the content origin", () => {
       'src="http://127.0.0.1:4442/api/projects/prj_acme/blobs/hash_itm_page"',
     );
     expect(html).toContain('sandbox="allow-scripts"');
-    expect(itemFrame(contentOrigin, "prj_acme", "hash_itm_page")?.sandbox).toBe("allow-scripts allow-same-origin");
+    expect(itemFrame(contentOrigin, "prj_acme", "hash_itm_page")?.sandbox).toBe(`allow-scripts allow-same-origin ${ITEM_FRAME_LINKS}`);
 
     // Never falls back to the app origin when contentBase() is null.
     expect(panelFrame(null, "prj_acme", "hash_itm_page")).toBeNull();

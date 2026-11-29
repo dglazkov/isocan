@@ -1,4 +1,20 @@
 /**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
  * **The daemon is NOT here, and that is the point** (phase 3 of
  * `docs/projects/first-minute`).
  *
@@ -101,3 +117,12 @@ export * from "./personas.ts";
 export * from "./personal-desk.ts";
 
 export type { CanvasLifecycle } from "./store.ts";
+export {
+  DEFAULT_JOB_POLL_MS,
+  JobBadRequestError,
+  JobConflictError,
+  JobManager,
+  JobNotFoundError,
+} from "./jobs.ts";
+export type { JobClock, JobDaemonOptions, JobManagerOptions } from "./jobs.ts";
+export { DEFAULT_LEASE_TTL_MS, LeaseManager, type LeaseAcquireResult } from "./leases.ts";

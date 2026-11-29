@@ -1,4 +1,20 @@
 /**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
  * **`@isocan/core/motion`** — the engine, its recipes and checks, and the
  * builder that turns selected SVGs into a motion document (motion phase 0;
  * `docs/projects/motion/design.md` §1–§3, §6).
@@ -52,6 +68,7 @@ export { MOTION_MAX_SECONDS, motionWarnings, validateMotionSpec, type MotionWarn
 export { authoredSpec, motionDocumentSpec, motionSpecFrom, motionTargets, type MotionAuthoredMove, type MotionAuthoredSpec, type MotionPivotName } from "./motion-spec.ts";
 export { MOTION_MESSAGES, motionMessage, motionSeek } from "./motion-messages.ts";
 export { addMotionItem, addMotionMovie, MOTION_BESIDE, versionMotionItem, type MotionWriter } from "./motion-items.ts";
+export * from "./m3-motion.ts";
 
 /**
  * **The properties a motion item wears** (design §2). `motion` marks it;

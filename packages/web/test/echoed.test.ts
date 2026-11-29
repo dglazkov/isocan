@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
@@ -41,6 +57,12 @@ const ALLOWED: Record<string, string> = {
     "project.create/update/delete on canvases this tab does not have open",
   "packages/web/src/lib/sprint.ts":
     "handInFromDesk writes item.add to the SPRINT canvas from a desk tab — not the canvas this tab has open (sprint phase 3); every write to the open canvas in this file goes through sendEchoed",
+  "packages/web/src/components/shell/HomeInbox.tsx":
+    "cross-canvas inbox inline replies write thread.reply to canvases other than the one this tab has open",
+  "packages/web/src/components/shell/TopNav.tsx":
+    "creates a brand-new canvas (project.create) before navigating to it",
+  "packages/web/src/components/shell/welcomeSeed.ts":
+    "seeds starter items onto a newly created canvas before it is opened",
 };
 
 describe("writes to the open canvas", () => {

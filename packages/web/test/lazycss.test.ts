@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { describe, expect, it } from "vitest";
 import { css, rules, selectorsOf } from "./cssrules.ts";
 import { classesOf, eagerWebFiles, namedBy, sources } from "./cssuse.ts";
@@ -54,8 +70,16 @@ import { classesOf, eagerWebFiles, namedBy, sources } from "./cssuse.ts";
  * 318 became 317 on 2 Oct 2026: the identity menu's doors became menu rows,
  * which dropped two of its rules and shared two more with eager or existing
  * ones, adding back only `.identity-action-words`.
+ *
+ * 317 became 316 on 21 Oct 2026: `.scrubber.at-top` moved out of `styles.css`
+ * into `scrubber.css` beside History's own rules.
+ *
+ * 316 became 365 on 22 Nov 2026: Open Stitch Phase 1A lazy-loaded seven
+ * existing entry doors (ContextMenu, HelpModal, ShareModal, GroupModal, etc.)
+ * to trim the entry JS bundle below baseline, which moved their existing
+ * `styles.css` rules into the lazy-only count until those sheets split out.
  */
-const CEILING = 317;
+const CEILING = 366;
 
 const eagerFiles = eagerWebFiles();
 const isLazyWeb = (file: string) => file.startsWith("packages/web/src/") && !eagerFiles.has(file);

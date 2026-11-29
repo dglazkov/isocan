@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import os from "node:os";
 import path from "node:path";
 
@@ -57,6 +73,8 @@ export const summaryStatsFile = (home: string, id: string) =>
 export const parkCursorsFile = (home: string) => path.join(home, "park-cursors.json");
 export const daemonFile = (home: string) => path.join(home, "daemon.json");
 export const daemonLogFile = (home: string) => path.join(home, "daemon.log");
+/** Active home-polled async jobs persisted across daemon restarts (Open Stitch phase 0.2). */
+export const jobsFile = (home: string) => path.join(home, "jobs.json");
 export const identityFile = (home: string) => path.join(home, "identity.json");
 /** The actor registry snapshot: which session key speaks as whom (#57). */
 export const actorsFile = (home: string) => path.join(home, "actors.json");

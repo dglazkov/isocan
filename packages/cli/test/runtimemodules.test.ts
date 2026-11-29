@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { promises as fs } from "node:fs";
 import os from "node:os";
@@ -100,12 +116,12 @@ describe("isocan module", () => {
     const dir = await builtModule("future", { name: "@acme/future", version: "9.0.0", engines: ">=9.0.0", cli: "dist/cli.mjs" }, HELLO_CLI);
     const refused = await isocan("module", "add", dir, "--yes");
     expect(refused.code).not.toBe(0);
-    expect(refused.stderr).toContain("needs module API >=9.0.0, and this build is 0.2.11");
+    expect(refused.stderr).toContain("needs module API >=9.0.0, and this build is 0.2.12");
     // Dropped in by hand — the check at load is the one that protects a home
     // whose isocan moved after the module was installed.
     await fs.cp(dir, path.join(home, "modules", "future"), { recursive: true });
     const rows = await json("module", "ls");
-    expect(rows).toContainEqual({ name: "@acme/future", version: "9.0.0", refused: "needs module API >=9.0.0, and this build is 0.2.11" });
+    expect(rows).toContainEqual({ name: "@acme/future", version: "9.0.0", refused: "needs module API >=9.0.0, and this build is 0.2.12" });
     expect((await isocan("hello")).code).not.toBe(0);
   });
 

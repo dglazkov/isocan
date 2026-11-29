@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -21,6 +37,7 @@ import {
   resolveNodeFocus,
 } from "../src/lib/focusRegistry.ts";
 import { addModule, moduleFocusFor } from "../src/modules.ts";
+import { headerDensityFor, isFilenameRedundant } from "../src/components/FocusHeader.tsx";
 
 const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
 
@@ -240,5 +257,24 @@ describe("Phase 2 — Node-Anchored Chat (anchorItemId === item.id & FocusSubtar
     const parsed = parseSubtargetPrefix(`${prefix}\nCheck contrast against surface.`);
     expect(parsed.subtarget).toEqual(sub);
     expect(parsed.rest).toBe("Check contrast against surface.");
+  });
+});
+
+describe("FocusHeader responsive density and filename deduplication", () => {
+  it("buckets header widths into wide, medium, compact, and tight tiers", () => {
+    expect(headerDensityFor(1600)).toBe("wide");
+    expect(headerDensityFor(1360)).toBe("wide");
+    expect(headerDensityFor(1200)).toBe("medium");
+    expect(headerDensityFor(1020)).toBe("medium");
+    expect(headerDensityFor(900)).toBe("compact");
+    expect(headerDensityFor(760)).toBe("compact");
+    expect(headerDensityFor(680)).toBe("tight");
+  });
+
+  it("treats slugified copies of the item title as redundant filenames", () => {
+    expect(isFilenameRedundant("03 · Acme slide title", "03-acme-slide-title.html")).toBe(true);
+    expect(isFilenameRedundant("Acme Overview", "acme-overview-v2.html")).toBe(true);
+    expect(isFilenameRedundant("Landing Hero", "index.html")).toBe(false);
+    expect(isFilenameRedundant("Pricing Matrix", "chart.svg")).toBe(false);
   });
 });

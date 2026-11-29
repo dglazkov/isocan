@@ -1,3 +1,19 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
 import { readFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { defineConfig } from "vitest/config";
@@ -97,9 +113,17 @@ export default defineConfig({
      * to 2, and the release run's slowest shard went from 457–568 s to 702 s:
      * at that size the third worker's overlap with its children paid for
      * itself, and no shard had been timing out. So this is the laptop's rule —
-     * the machine with fourteen cores, other sessions, and the flakes.
+     * the machine with fourteen cores, other sessions, and the flakes. Capped
+     * so many-core workstations (`availableParallelism() === 200`) do not fork
+     * hundreds of workers across top-level and nested board `vitest` runs.
      */
-    ...(runningDeep() && !process.env["CI"] ? { maxWorkers: Math.max(2, Math.floor(availableParallelism() / 2)) } : {}),
+    ...(process.env["CI"]
+      ? {}
+      : {
+          maxWorkers: runningDeep()
+            ? Math.min(12, Math.max(2, Math.floor(availableParallelism() / 2)))
+            : Math.min(16, Math.max(2, availableParallelism() - 1)),
+        }),
     // Runs ONCE, in the main process, before any worker exists — which is the
     // only place a Firestore emulator can be started and have every worker
     // inherit its address. See test/emulator.ts for the three tiers and for
