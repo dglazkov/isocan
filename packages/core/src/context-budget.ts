@@ -44,6 +44,78 @@ export const MEMORY_FACETS = [
 /** Union of the five personal memory facet keys. */
 export type MemoryFacet = (typeof MEMORY_FACETS)[number];
 
+/** Structured working-profile entry kind (OS1 Chief-of-Staff Stage 1). */
+type WorkingProfileKind = "objective" | "constraint" | "decision";
+
+/** One structured entry in a person's working profile ("About you"). */
+interface WorkingProfileEntry {
+  readonly id: string;
+  readonly kind: WorkingProfileKind;
+  readonly text: string;
+  /** Optional canvas that originated this entry, for cascading erasure on delete/Forget. */
+  readonly canvasId?: string;
+  readonly createdAt: string;
+  /** Optional ISO expiry timestamp; entries past `validUntil` are inactive. */
+  readonly validUntil?: string;
+  /** Set when explicitly removed/expired (even if `validUntil` is in the future). */
+  readonly expiredAt?: string;
+}
+
+/** Collection of active and expired working-profile entries for a person. */
+export interface WorkingProfile {
+  readonly entries: readonly WorkingProfileEntry[];
+}
+
+/** True when a working-profile entry has not been expired and has not passed `validUntil`. */
+function isWorkingProfileEntryActive(
+  entry: WorkingProfileEntry,
+  nowIso: string = new Date().toISOString(),
+): boolean {
+  if (entry.expiredAt) return false;
+  if (entry.validUntil && entry.validUntil <= nowIso) return false;
+  return true;
+}
+
+/** Return active working-profile entries as of `nowIso`. */
+export function activeWorkingProfileEntries(
+  profile: WorkingProfile,
+  nowIso: string = new Date().toISOString(),
+): WorkingProfileEntry[] {
+  return profile.entries.filter((e) => isWorkingProfileEntryActive(e, nowIso));
+}
+
+/**
+ * Expire a working-profile entry by id — succeeds even when the entry carries
+ * a future `validUntil` timestamp (OS1 fixes 196b00a1 / 7f220036).
+ */
+export function expireWorkingProfileEntry(
+  profile: WorkingProfile,
+  id: string,
+  nowIso: string = new Date().toISOString(),
+): { profile: WorkingProfile; changed: boolean } {
+  let changed = false;
+  const entries = profile.entries.map((entry) => {
+    if (entry.id !== id || entry.expiredAt) return entry;
+    changed = true;
+    return { ...entry, expiredAt: nowIso };
+  });
+  return { profile: { entries }, changed };
+}
+
+/** Cascading erasure: remove all working-profile entries tied to a deleted or forgotten canvas. */
+export function eraseCanvasFromWorkingProfile(
+  profile: WorkingProfile,
+  canvasId: string,
+): { profile: WorkingProfile; removedCount: number } {
+  const kept = profile.entries.filter((e) => e.canvasId !== canvasId);
+  return { profile: { entries: kept }, removedCount: profile.entries.length - kept.length };
+}
+
+/** Clear all entries from a working profile. */
+export function clearWorkingProfile(): WorkingProfile {
+  return { entries: [] };
+}
+
 /** Fixed section order of a project reflection document (`role: reflection`). */
 export const REFLECTION_SECTIONS = [
   "Your project guidance",

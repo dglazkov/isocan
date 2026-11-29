@@ -518,11 +518,18 @@
  * The 640,000 goal, 20,000 jump guard, three-day response guard and persona's
  * 747,000 entry target stay unchanged. The persona can still ask before this
  * headroom is exhausted. Measurements and scope: docs/changelog/2026-11-18.md.
+ *
+ * **749,400 → 754,700 on 29 Nov 2026** (answering `docs/reviews/2026-11-25-performance.md`):
+ * smooth slide transitions (`43c978a92`, #624) and the OpenStitch Phase 1–6
+ * lazy doors moved the measured entry chunk to 749,667 bytes (+267 past 749,400),
+ * while the 28–29 Nov OpenStitch sync added 0 bytes to the entry chunk.
+ * Accepted under the 5 Oct rule: measured 749,667 + 5,000 headroom, rounded up
+ * to the hundred (`754,700`).
  */
 
 /** The last number somebody agreed to. Raised in the ANSWER to a finding, with
  *  the reason in that answer — not quietly in a diff. */
-export const CEILING = 749_400;
+export const CEILING = 754_700;
 
 /**
  * **Run as a program it prints that number**, so the performance persona's

@@ -335,3 +335,21 @@ the corp home has one.
 - Driver order: Antigravity and `pty` together first, then Gemini CLI, then
   Claude Code — unless Dion wants the open one first.
 - The name.
+
+## Post-Phase Sync — 28 Nov 2026 (OS1 `2026-11-21` → `f6763eee`)
+
+Ported rules (zero new ops, zero React Flow/Postgres):
+- **Model manifest & per-model thinking (ADR 0315):** `MODELS.chat` → `gemini-4-neon` (utility stays `gemini-3.8-flash`), stale `implemented: false` flags cleaned up across `chat/utility/embedding/video/music/tts/transcribe`, and `supportsThinking`/`thinkingFor` added with the `gemini-3.8-live` 1007 omission guard and `gpt-5.5-pro` `minEffort: "medium"`.
+- **Safe-area viewport & local persistence (ADR 0321):** `@isocan/core/safe-viewport` (`computeSafeInsets`, `chooseInitialViewport`, 100-canvas LRU `updateViewportHistory`) + `packages/web/src/lib/viewportStorage.ts` (250 ms debounced per-account local storage).
+- **Unified object catalog & empty frames (ADR 0317):** `@isocan/core/object-catalog` (`ADD_OBJECT_ITEMS`, `MORE_ITEMS`, `moreItemsFor`, `emptyFrameSpec`, `isEmptyFrame`) keeping tool entries out of right-click and restricting shared More to Plan + Presentation.
+- **Prototype build failure taxonomy & bounded 1-turn repair (ADR 0325):** `@isocan/prototype` splits `429` (`rate_limited`) from `build_failed` and runs at most one bounded HTML validation repair turn.
+- **Working profile & cascading Forget + `paused_auth` (Chief-of-Staff Stage 1, ADR 0323 D6):** `@isocan/core/context-budget` (`WorkingProfile`, future-`validUntil`-safe `expireWorkingProfileEntry`, `eraseCanvasFromWorkingProfile`) and `paused_auth`/`gcert` classification in `packages/core/src/failures.ts`.
+
+## Post-Phase Sync — 29 Nov 2026 (OS1 `f6763eee` → `20a5f839`)
+
+Ported rules (zero new ops, zero React Flow/Postgres, zero entry-bundle growth):
+- **Per-account model & thinking preferences mirror + sync (ADR 0329):** `UserModelSettings` validation & `modelFor` user-override precedence in `packages/core/src/models.ts`; `GET|PUT /api/me/model-settings` (`packages/server/src/user-model-settings.ts`, strict uncached GET / 503 on outage, 16 KB cap, `createOnly` 409, fail-open 30s/5s bounded cache for server tools); wired into `ServerHost.userModelSettings`, `house-agent`, `image`, `video`, `prototype`, and client pull-before-push sync (`packages/web/src/lib/modelSettingsSync.ts`).
+- **D6 multi-file prototype overwrite guard, `cleanDisplayLine`, & static site-bundle validation (ADR 0330):** `cleanDisplayLine` (`\p{Cc}`/`\p{Cf}` + code-point truncation) & `isSafeObjectKey` in `packages/core/src/failures.ts`; `[workbench-app, source on …]` / `[prototype]` tags in `packages/core/src/context-graph.ts`; `prototypeOverwriteRefusal` (409 before model spend) & `validateSiteBundlePath`/`validateSiteBundleManifest` in `@isocan/prototype`.
+- **Omni-to-Veo transient video fallback & `JobManager` scrubbing (`78b7fe78`, `a4621791`, `6bd832ac`):** `@isocan/video` falls back once from default/settings Omni to `MODELS.video.fallbacks[0]` on transient errors (never on explicit `--model` or 10s clips); `JobManager` scrubs `job.error` via `scrubSecrets` and strips unsafe prototype keys.
+- **Compact workbench sessions polling, `ETag`/`304`, & scrubbed `502` diagnostics (ADR 0331):** `GET /api/m/workbench/sessions` supports `?compact=1&limit=` + SHA-256 `ETag`/`304`; `packages/server/src/diagnostics.ts` emits scrubbed `upstream.502` logs on module 502s; `AntigravitySessionDriver.models()` derives from `MODELS.chat`/`MODELS.utility` (`gemini-4-neon` / `gemini-3.8-flash`).
+- **Inline `/` slash tokens & shared-canvas fail-closed guard (`89987eeb`, `b6581fd9`, `a43bfc1a`):** lazy `PromptPill` tokenizes `/` commands, preserves draft on rejected submit, clears stale tokens across canvas switches, and blocks local-only commands on shared canvases.

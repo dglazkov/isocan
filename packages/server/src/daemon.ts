@@ -52,6 +52,7 @@ import { contentTtl } from "./content-auth.ts";
 import type { JudgmentOptions } from "./judgment.ts";
 import type { KeyRouteOptions } from "./key-routes.ts";
 import { UserKeyStore, type DaemonUserKeyOptions } from "./user-keys.ts";
+import { UserModelSettingsStore } from "./user-model-settings.ts";
 import type { SummaryOptions } from "./summaries.ts";
 import type { TextOptions } from "./text.ts";
 import type { ModuleSeams } from "./module-routes.ts";
@@ -595,6 +596,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<Daemon> 
     hosted: isCloud || servesWorld,
     ...options.userKeys,
   });
+  const userModelSettings = new UserModelSettingsStore({ dataDir: home });
   const jobs = new JobManager({
     engine,
     store,
@@ -607,6 +609,7 @@ export async function startDaemon(options: DaemonOptions = {}): Promise<Daemon> 
   const routeOptions = {
     workstation,
     userKeys,
+    userModelSettings,
     auth,
     proxyAuth,
     operators,

@@ -34,6 +34,7 @@ import type { JobManager } from "./jobs.ts";
 import { registerModelRoutes } from "./model-routes.ts";
 import { registerKeyRoutes, type KeyRouteOptions } from "./key-routes.ts";
 import type { UserKeyStore } from "./user-keys.ts";
+import type { UserModelSettingsStore } from "./user-model-settings.ts";
 import { judgeWorkerPolicy, registerModelFileRoutes } from "./model-files.ts";
 import { textAttention, contributions } from "@isocan/core";
 import { CLIENT_FEATURES_HEADER, supportsCanvasGroups, GroupConflictError, MigrationBoundaryError, PreconditionConflictError } from "@isocan/core";
@@ -530,6 +531,8 @@ export interface RouteOptions {
   keys?: KeyRouteOptions;
   /** Per-user BYOK sealed key store (`user-keys.ts`): serves `/api/me/keys` and overrides home keys per call. */
   userKeys?: UserKeyStore | null;
+  /** Per-account mirrored model & thinking preferences (`user-model-settings.ts`; OS1 ADR 0329). */
+  userModelSettings?: UserModelSettingsStore | null;
   /** The home's async job manager (`jobs.ts`, Open Stitch phase 0.2). */
   jobs?: JobManager;
   /** Ephemeral 30-second soft node leases (`leases.ts`, Open Stitch phase 2A). */

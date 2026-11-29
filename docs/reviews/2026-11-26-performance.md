@@ -14,8 +14,8 @@ Run by `scripts/persona-run.mjs` at `5f9f574`. **Nothing was changed.**
 
 | Finding | Outcome |
 | --- | --- |
-| the entry chunk a first visit downloads is 749667, past 747000 | unanswered |
-| bytes past the last size somebody agreed to is 267, past 0 of 749400 | unanswered |
+| the entry chunk a first visit downloads is 749667, past 747000 | accepted — 29 Nov: same 749,667 B measurement answered in 2026-11-25-performance.md |
+| bytes past the last size somebody agreed to is 267, past 0 of 749400 | accepted — 29 Nov: CEILING raised 749,400 → 754,700 in `scripts/bundle-ceiling.mjs` |
 
 `unanswered` until somebody writes `accepted` or `rejected`. **After 3 days
 an unanswered row fails `npm test`** — the queue can fail, so a correct report

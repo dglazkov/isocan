@@ -15,10 +15,26 @@
  */
 
 import type { Actor, CanvasContents, ContextPiece, CoreModule, ModuleKind } from "@isocan/core";
-import type { MemoryFacet, ReflectionDoc, ReflectionSection } from "@isocan/core/context-budget";
+import {
+  activeWorkingProfileEntries,
+  clearWorkingProfile,
+  eraseCanvasFromWorkingProfile,
+  expireWorkingProfileEntry,
+  type MemoryFacet,
+  type ReflectionDoc,
+  type ReflectionSection,
+  type WorkingProfile,
+} from "@isocan/core/context-budget";
 import { POINTER_MIME, type MemoryPointer } from "@isocan/core/pointer";
 
-export { POINTER_MIME };
+export {
+  POINTER_MIME,
+  activeWorkingProfileEntries,
+  clearWorkingProfile,
+  eraseCanvasFromWorkingProfile,
+  expireWorkingProfileEntry,
+  type WorkingProfile,
+};
 
 /** Pointer item kind registered with core. */
 export const POINTER_KIND: ModuleKind = {
