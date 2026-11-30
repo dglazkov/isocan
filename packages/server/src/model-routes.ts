@@ -33,6 +33,7 @@ import { registerSummaryRoutes } from "./summaries.ts";
 import type { Store } from "./store.ts";
 import { TextModel } from "./text.ts";
 import { registerUserKeyRoutes, resolveCallerId } from "./user-keys.ts";
+import { registerUserModelSettingsRoutes } from "./user-model-settings.ts";
 import type { Workstation } from "./workstation.ts";
 
 /**
@@ -79,6 +80,7 @@ export function registerModelRoutes(app: FastifyInstance, scope: ModelRouteScope
   const { engine, store, desk, workstation, options, refusals, admit, viewOnly, claimsOf } = scope;
   const homes = workstation?.homes ?? null;
   const userKeys = options.userKeys ?? null;
+  const userModelSettings = options.userModelSettings ?? null;
   const keysHomeOf = (explicit: string | null | undefined): string | null =>
     explicit !== undefined ? explicit : (workstation?.keysHome ?? null);
   const personFor = (keysHome: string): Promise<{ id: string; name: string } | null> =>
@@ -280,10 +282,12 @@ export function registerModelRoutes(app: FastifyInstance, scope: ModelRouteScope
    */
   const jobs = options.jobs ?? new JobManager({ engine, store, keysHome: workstation?.keysHome ?? null });
   registerModuleRoutes(app, {
-    engine, store, jobs, workstation, options, textModel, textKeysHome, userKeys, claimsOf,
+    engine, store, jobs, workstation, options, textModel, textKeysHome, userKeys, userModelSettings, claimsOf,
     door, notTheOwners, personFor, keysHomeOf,
   });
   // Per-user BYOK key routes (`GET|PUT|DELETE /api/me/keys`), active on both local and hosted homes.
   registerUserKeyRoutes(app, { engine, workstation, userKeys, claimsOf, notTheOwners });
+  // Per-account mirrored model & thinking preferences (`GET|PUT /api/me/model-settings`, OS1 ADR 0329).
+  registerUserModelSettingsRoutes(app, { engine, workstation, userModelSettings, claimsOf });
   registerJobRoutes(app, { jobs, engine, homes });
 }

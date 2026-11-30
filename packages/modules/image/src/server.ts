@@ -128,11 +128,12 @@ function extractImageFromPayload(payload: GeminiGenerateResponse): { bytes: Uint
   return null;
 }
 
-function defaultModelOf(host: ServerHost, explicit?: string): string {
+async function defaultModelOf(host: ServerHost, explicit?: string): Promise<string> {
   if (explicit?.trim()) return bareModelId(explicit.trim());
   const seam = host.options.model;
   if (typeof seam === "string" && seam.trim()) return bareModelId(seam.trim());
-  return bareModelId(modelFor("image", { env: process.env }).id);
+  const userSettings = await host.userModelSettings?.().catch(() => null);
+  return bareModelId(modelFor("image", { env: process.env, userSettings }).id);
 }
 
 async function resolveActor(actor: Actor | undefined, host: ServerHost): Promise<Actor | null> {
@@ -252,7 +253,7 @@ async function generateImage(req: ModuleRequest, host: ServerHost): Promise<Modu
     });
   }
 
-  const model = defaultModelOf(host, body.model);
+  const model = await defaultModelOf(host, body.model);
   const endpoint = `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`;
 
   let payload: GeminiGenerateResponse;

@@ -22,6 +22,7 @@ import {
   JOB_ROUTES,
   canRetryJob,
   isActiveJob,
+  isSafeObjectKey,
   jobClearKeys,
   jobOf,
   jobProperties,
@@ -29,6 +30,7 @@ import {
   newItemId,
   newJobId,
   newVersionId,
+  scrubSecrets,
   type Actor,
   type ItemJob,
   type JobAbandonRequest,
@@ -154,6 +156,15 @@ interface ActiveJobRecord extends PersistedJobRecord {
 interface PersistedJobsFile {
   version: 1;
   jobs: PersistedJobRecord[];
+}
+
+function safeProps(raw: Readonly<Record<string, string>> | undefined): Record<string, string> {
+  if (!raw) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (isSafeObjectKey(k) && typeof v === "string") out[k] = v;
+  }
+  return out;
 }
 
 function defaultPlaceholder(spec: StartJobSpec): { bytes: Buffer; mimeType: string; filename: string } {
@@ -346,7 +357,7 @@ export class JobManager {
           itemId,
           patch: {
             ...(spec.title !== undefined ? { title: spec.title } : {}),
-            properties: { ...(spec.properties ?? {}), ...jobProperties(job) },
+            properties: { ...safeProps(spec.properties), ...jobProperties(job) },
             removeProperties: jobClearKeys(job),
           },
         },
@@ -380,7 +391,7 @@ export class JobManager {
           height: spec.height ?? 320,
           placement: spec.placement ?? { x: 0, y: 0 },
           title,
-          properties: { ...(spec.properties ?? {}), ...jobProperties(job) },
+          properties: { ...safeProps(spec.properties), ...jobProperties(job) },
         },
       });
     }
@@ -761,7 +772,7 @@ export class JobManager {
   private async failJob(record: ActiveJobRecord, message: string): Promise<void> {
     this.clearTimer(record);
     record.job.state = "failed";
-    record.job.error = message || "job failed";
+    record.job.error = scrubSecrets(message || "") || "job failed";
     record.job.finishedAt = new Date(this.clock.now()).toISOString();
     try {
       await this.engine.submit({
@@ -778,7 +789,7 @@ export class JobManager {
         },
       });
     } catch (err) {
-      this.log(`failed to record failure for ${record.job.id}: ${err instanceof Error ? err.message : String(err)}`);
+      this.log(`failed to record failure for ${record.job.id}: ${scrubSecrets(err instanceof Error ? err.message : String(err))}`);
     }
     await this.persist();
   }

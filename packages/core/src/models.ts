@@ -76,8 +76,8 @@ export interface ResolvedModel {
   readonly provider: ModelProvider;
   readonly fallbacks: readonly string[];
   readonly implemented: boolean;
-  /** `"env"` when a variable named the id, with which one; `"default"` when the manifest did. */
-  readonly source: "env" | "default";
+  /** `"user"` when per-account settings named the id, `"env"` when an env var did, else `"default"`. */
+  readonly source: "user" | "env" | "default";
   readonly variable?: string;
 }
 
@@ -89,20 +89,20 @@ export interface ResolvedModel {
  * has a default to start from, and `isocan models` can say what is missing.
  */
 export const MODELS: Readonly<Record<ModelRole, ModelEntry>> = {
-  /** No chat agent runs inside isocan today — agents are BYO over the CLI and MCP. Reserved for the house agent (phase 2). */
-  chat: { id: "gemini-3.8-flash", fallbacks: ["gemini-3.5-flash-lite"], implemented: false, usedBy: "the house agent's turn (phase 2; not built)" },
-  /** Short helper calls that are not a conversation — labels, extraction, routing. Reserved. */
-  utility: { id: "gemini-3.8-flash", fallbacks: ["gemini-3.5-flash-lite"], implemented: false, usedBy: "short helper calls (not built)" },
-  embedding: { id: "gemini-embedding-2", fallbacks: [], implemented: false, usedBy: "recall and search (not built)" },
+  /** Primary reasoning and chat default (OS1 ADR 0315): Gemini 4 Neon with Flash fallbacks. */
+  chat: { id: "gemini-4-neon", fallbacks: ["gemini-3.8-flash", "gemini-3.5-flash-lite"], implemented: true, usedBy: "the house agent and prototype builds" },
+  /** Short helper calls that are not a conversation — stays on Flash and never fails upward to Neon (OS1 ADR 0315). */
+  utility: { id: "gemini-3.8-flash", fallbacks: ["gemini-3.5-flash-lite"], implemented: true, usedBy: "short helper calls and upload descriptions" },
+  embedding: { id: "gemini-embedding-2", fallbacks: [], implemented: true, usedBy: "memory recall and search" },
   /**
    * The moodboard's picture model: `mood.ts`'s `IMAGE_MODEL_DEFAULT`, Nano
    * Banana 2.1, chosen from Google's price page on 16 Oct 2026 ($0.0336 an
    * image; `mood.ts` keeps the price table). Pro is "Redraw in Pro", later.
    */
   image: { id: "gemini-nano-banana-2.1", fallbacks: ["gemini-3-pro-image"], implemented: true, usedBy: "`isocan mood`, `POST /api/image`", legacyEnv: "ISOCAN_IMAGE_MODEL" },
-  video: { id: "gemini-omni-1.1-flash", fallbacks: ["veo-3.1-fast-generate-preview"], implemented: false, usedBy: "video clips (phase 3; not built)" },
-  music: { id: "lyria-3-clip-preview", fallbacks: ["lyria-3-pro-preview"], implemented: false, usedBy: "music clips (phase 3; not built)" },
-  tts: { id: "gemini-3.8-flash-tts", fallbacks: ["gemini-3.1-flash-tts-preview"], implemented: false, usedBy: "spoken lines (phase 3; not built)" },
+  video: { id: "gemini-omni-1.1-flash", fallbacks: ["veo-3.1-fast-generate-preview"], implemented: true, usedBy: "`isocan video` clips" },
+  music: { id: "lyria-3-clip-preview", fallbacks: ["lyria-3-pro-preview"], implemented: true, usedBy: "`isocan music` clips" },
+  tts: { id: "gemini-3.8-flash-tts", fallbacks: ["gemini-3.1-flash-tts-preview"], implemented: true, usedBy: "`isocan speak` spoken lines" },
   /**
    * *Talk to the canvas*: the voice harness's `LIVE_MODEL`, with the
    * `models/` prefix the Live API's setup message wants. 3.8 Live verified
@@ -110,7 +110,7 @@ export const MODELS: Readonly<Record<ModelRole, ModelEntry>> = {
    * move with a preview name without a release.
    */
   live: { id: "models/gemini-3.8-live", fallbacks: ["models/gemini-3.1-flash-live-preview"], implemented: true, usedBy: "`isocan voice`, `POST /api/voice/token`" },
-  transcribe: { id: "gemini-3.5-transcribe", fallbacks: [], implemented: false, usedBy: "transcripts (not built)" },
+  transcribe: { id: "gemini-3.5-transcribe", fallbacks: [], implemented: true, usedBy: "`isocan transcribe` transcripts" },
   /**
    * `POST /api/judgment`: a typed question file, answered by TypeSafe's Jev
    * (`server/src/judgment.ts`'s `JUDGE_MODEL`). The vendor's moving alias,
@@ -173,23 +173,30 @@ export function bareModelId(id: string): string {
   return id.trim().replace(/^(openai|anthropic|gemini|google):/, "");
 }
 
-/** What `modelFor` reads: an environment, and optionally what the keystore holds (reserved for key-aware fallback; unused today). */
+/** What `modelFor` reads: optional per-account settings, an environment, and optionally what the keystore holds. */
 interface ModelForOptions {
   env?: Readonly<Record<string, string | undefined>>;
+  /** Per-account model overrides mirrored at `/api/me/model-settings` (OS1 ADR 0329). */
+  userSettings?: UserModelSettings | null | undefined;
   /** The providers this home holds a key for. When given, a primary whose provider has no key steps down the ladder to the first that does. */
   keys?: Readonly<Partial<Record<ModelProvider, boolean>>>;
 }
 
 /**
- * **The id a role asks for, now.** `ISOCAN_MODEL_<ROLE>` when set, else the
- * role's older variable (`legacyEnv`), else the manifest's default. With
- * `keys`, a default whose provider has no key steps down the fallbacks to
- * the first whose provider does — never past an environment override,
- * which is a person saying what they want. Pure: the environment is an
- * argument, and absent it is empty, so the answer is the manifest's.
+ * **The id a role asks for, now.** Per-account `userSettings` when present
+ * (OS1 ADR 0329), else `ISOCAN_MODEL_<ROLE>`, else the role's older variable
+ * (`legacyEnv`), else the manifest's default. With `keys`, a default whose
+ * provider has no key steps down the fallbacks to the first whose provider
+ * does — never past a user or environment override. Pure: the environment and
+ * settings are arguments, and absent them the answer is the manifest's.
  */
 export function modelFor(role: ModelRole, opts: ModelForOptions = {}): ResolvedModel {
   const entry = MODELS[role];
+  const userId = opts.userSettings?.models?.[role]?.trim() || undefined;
+  if (userId) {
+    const fallbacks = [entry.id, ...entry.fallbacks].filter((f) => f !== userId);
+    return { role, id: userId, provider: providerOf(userId), fallbacks, implemented: entry.implemented, source: "user" };
+  }
   const env = opts.env ?? {};
   const read = (name: string | undefined): string | undefined => (name ? env[name]?.trim() || undefined : undefined);
   const uniform = modelEnvVariable(role);
@@ -227,4 +234,194 @@ export function describeModelCatalog(opts: ModelForOptions = {}): string {
     lines.push(`| ${role} | \`${m.id}\` | ${m.provider} | ${m.fallbacks.length ? m.fallbacks.map((f) => `\`${f}\``).join(", ") : "—"} | ${status} |`);
   }
   return lines.join("\n");
+}
+
+/** Allowed reasoning/thinking depths for models that accept a thinking parameter (OS1 ADR 0315). */
+type ThinkingLevel = "off" | "low" | "medium" | "high";
+
+/** Independent settings slots that store per-model thinking preferences (OS1 ADR 0315). */
+type ThinkingSlot = "chat" | "code" | "agent" | "live";
+
+/** Per-(slot, modelId) thinking overrides. Keys are normalized via {@link bareModelId}. */
+type PerModelThinkingPrefs = Readonly<Partial<Record<ThinkingSlot, Readonly<Record<string, ThinkingLevel>>>>>;
+
+/** HTTP route mirroring per-account model & thinking preferences on the home (OS1 ADR 0329). */
+export const USER_MODEL_SETTINGS_ROUTE = "/api/me/model-settings";
+
+/** Hard body cap in bytes for `PUT /api/me/model-settings` (OS1 ADR 0329). */
+export const USER_MODEL_SETTINGS_MAX_BYTES = 16 * 1024;
+
+/** Normalized per-account model & thinking preferences mirrored on the home (OS1 ADR 0329). */
+export interface UserModelSettings {
+  readonly version: 1;
+  readonly models?: Readonly<Partial<Record<ModelRole, string>>>;
+  readonly thinking?: PerModelThinkingPrefs;
+}
+
+/** Response body of `GET /api/me/model-settings` and `PUT /api/me/model-settings`. */
+export interface UserModelSettingsResponse {
+  readonly modelSettings: UserModelSettings | null;
+}
+
+const THINKING_LEVELS: ReadonlySet<string> = new Set<ThinkingLevel>(["off", "low", "medium", "high"]);
+const THINKING_SLOTS: ReadonlySet<string> = new Set<ThinkingSlot>(["chat", "code", "agent", "live"]);
+const UNSAFE_SETTINGS_KEYS: ReadonlySet<string> = new Set(["__proto__", "constructor", "prototype"]);
+const SAFE_MODEL_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+
+/**
+ * Strictly validate and normalize a `UserModelSettings` object from HTTP or
+ * storage (OS1 ADR 0329). Rejects unknown fields, prototype-pollution keys,
+ * malformed model IDs, or invalid thinking levels.
+ */
+export function validateUserModelSettings(
+  raw: unknown,
+): { ok: true; value: UserModelSettings } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "modelSettings must be a JSON object" };
+  }
+  const obj = raw as Record<string, unknown>;
+  for (const k of Object.keys(obj)) {
+    if (UNSAFE_SETTINGS_KEYS.has(k)) return { ok: false, error: `unsafe key "${k}"` };
+    if (k !== "version" && k !== "models" && k !== "thinking") {
+      return { ok: false, error: `unknown modelSettings key "${k}"` };
+    }
+  }
+  if (obj.version !== undefined && obj.version !== 1) {
+    return { ok: false, error: "modelSettings.version must be 1" };
+  }
+
+  let models: Partial<Record<ModelRole, string>> | undefined;
+  if (obj.models !== undefined) {
+    if (!obj.models || typeof obj.models !== "object" || Array.isArray(obj.models)) {
+      return { ok: false, error: "modelSettings.models must be an object" };
+    }
+    const out: Partial<Record<ModelRole, string>> = {};
+    for (const [role, value] of Object.entries(obj.models as Record<string, unknown>)) {
+      if (UNSAFE_SETTINGS_KEYS.has(role) || !isModelRole(role)) {
+        return { ok: false, error: `unknown model role "${role}"` };
+      }
+      if (value === undefined || value === null || value === "") continue;
+      if (typeof value !== "string") {
+        return { ok: false, error: `model for role "${role}" must be a string` };
+      }
+      const trimmed = value.trim();
+      if (!SAFE_MODEL_ID_RE.test(trimmed)) {
+        return { ok: false, error: `invalid model id for role "${role}"` };
+      }
+      out[role] = trimmed;
+    }
+    if (Object.keys(out).length > 0) models = out;
+  }
+
+  let thinking: Partial<Record<ThinkingSlot, Record<string, ThinkingLevel>>> | undefined;
+  if (obj.thinking !== undefined) {
+    if (!obj.thinking || typeof obj.thinking !== "object" || Array.isArray(obj.thinking)) {
+      return { ok: false, error: "modelSettings.thinking must be an object" };
+    }
+    const out: Partial<Record<ThinkingSlot, Record<string, ThinkingLevel>>> = {};
+    for (const [slot, slotVal] of Object.entries(obj.thinking as Record<string, unknown>)) {
+      if (UNSAFE_SETTINGS_KEYS.has(slot) || !THINKING_SLOTS.has(slot)) {
+        return { ok: false, error: `unknown thinking slot "${slot}"` };
+      }
+      if (!slotVal || typeof slotVal !== "object" || Array.isArray(slotVal)) {
+        return { ok: false, error: `thinking.${slot} must be an object` };
+      }
+      const map: Record<string, ThinkingLevel> = {};
+      for (const [modelId, level] of Object.entries(slotVal as Record<string, unknown>)) {
+        if (UNSAFE_SETTINGS_KEYS.has(modelId) || !SAFE_MODEL_ID_RE.test(modelId.trim())) {
+          return { ok: false, error: `invalid model id in thinking.${slot}` };
+        }
+        if (typeof level !== "string" || !THINKING_LEVELS.has(level)) {
+          return { ok: false, error: `invalid thinking level for ${slot}/${modelId}` };
+        }
+        map[bareModelId(modelId)] = level as ThinkingLevel;
+      }
+      if (Object.keys(map).length > 0) out[slot as ThinkingSlot] = map;
+    }
+    if (Object.keys(out).length > 0) thinking = out;
+  }
+
+  return {
+    ok: true,
+    value: {
+      version: 1,
+      ...(models ? { models } : {}),
+      ...(thinking ? { thinking } : {}),
+    },
+  };
+}
+
+/** Validate a `PUT /api/me/model-settings` request body (`{ modelSettings, createOnly? }`). */
+export function validateUserModelSettingsBody(
+  raw: unknown,
+): { ok: true; modelSettings: UserModelSettings; createOnly: boolean } | { ok: false; error: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return { ok: false, error: "request body must be a JSON object" };
+  }
+  const obj = raw as Record<string, unknown>;
+  for (const k of Object.keys(obj)) {
+    if (UNSAFE_SETTINGS_KEYS.has(k)) return { ok: false, error: `unsafe key "${k}"` };
+    if (k !== "modelSettings" && k !== "createOnly") {
+      return { ok: false, error: `unknown request field "${k}"` };
+    }
+  }
+  if (obj.createOnly !== undefined && typeof obj.createOnly !== "boolean") {
+    return { ok: false, error: "`createOnly` must be a boolean" };
+  }
+  const parsed = validateUserModelSettings(obj.modelSettings);
+  if (!parsed.ok) return parsed;
+  return { ok: true, modelSettings: parsed.value, createOnly: obj.createOnly === true };
+}
+
+/** Default thinking depth per slot when no per-model override is stored (OS1 ADR 0315). */
+export const DEFAULT_THINKING_FOR_SLOT: Readonly<Record<ThinkingSlot, ThinkingLevel>> = {
+  chat: "medium",
+  code: "high",
+  agent: "high",
+  live: "medium",
+};
+
+/**
+ * Whether a model accepts a thinking/reasoning depth parameter (OS1 ADR 0315).
+ *
+ * - Media, embedding, and transcription models never accept thinking params.
+ * - `gemini-3.8-live` omits `thinkingConfig` to avoid 1007 disconnects;
+ *   only `gemini-3.8-live-extended-thinking` accepts it on the Live API.
+ */
+export function supportsThinking(modelId: string): boolean {
+  const bare = bareModelId(modelId).replace(/^models\//, "").toLowerCase();
+  if (!bare) return false;
+  if (/(?:^|-)(?:image|tts|transcribe|embedding|nano-banana|omni)(?:-|$)/.test(bare)) return false;
+  if (/^(?:imagen|veo|lyria|text-embedding)-/.test(bare)) return false;
+  if (bare.includes("-live")) return bare.includes("extended-thinking");
+  if (/^gemini-4-(?:neon|hydrogen|carbon|argon)\b/.test(bare)) return true;
+  if (/^gemini-3\.\d+-(?:flash|pro)\b/.test(bare)) return true;
+  if (/^claude-(?:opus|sonnet)-/.test(bare)) return true;
+  if (/^(?:gpt-5|o[1-4](?:-|$))/.test(bare)) return true;
+  return false;
+}
+
+/**
+ * Resolve the effective thinking depth for `(slot, modelId)` (OS1 ADR 0315).
+ *
+ * - Returns `undefined` when the model does not support thinking so callers
+ *   omit `thinkingConfig` altogether (preventing 1007 disconnects on Live).
+ * - Reads only the entry keyed to this exact model id, so a `low` choice on
+ *   one model never leaks onto an unconfigured sibling model.
+ * - Enforces `minEffort: "medium"` on `gpt-5.5-pro`.
+ */
+export function thinkingFor(
+  slot: ThinkingSlot,
+  modelId: string,
+  prefs?: PerModelThinkingPrefs,
+): ThinkingLevel | undefined {
+  if (!supportsThinking(modelId)) return undefined;
+  const normalized = bareModelId(modelId).replace(/^models\//, "");
+  const slotMap = prefs?.[slot];
+  const explicit = slotMap?.[modelId] ?? slotMap?.[bareModelId(modelId)] ?? slotMap?.[normalized];
+  let level: ThinkingLevel = explicit ?? DEFAULT_THINKING_FOR_SLOT[slot];
+  if (normalized.toLowerCase().startsWith("gpt-5.5-pro") && (level === "off" || level === "low")) {
+    level = "medium";
+  }
+  return level;
 }

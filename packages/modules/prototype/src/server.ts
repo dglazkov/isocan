@@ -28,7 +28,9 @@ import { CREDENTIAL_REF_PROP } from "@isocan/core/keys";
 import { bareModelId, modelFor } from "@isocan/core/models";
 import {
   PROTOTYPE_PROPS,
+  classifyPrototypeFailure,
   isPrototypeTier,
+  prototypeOverwriteRefusal,
   validateSelfContainedHtml,
   type PrototypeBuildRequest,
   type PrototypeBuiltResponse,
@@ -41,7 +43,6 @@ const BAD_REQUEST = "prototype-bad-request";
 const OWNER_ONLY = "prototype-owner-only";
 const UNAVAILABLE = "prototype-unavailable";
 const RATE_LIMITED = "prototype-rate-limited";
-const UPSTREAM = "prototype-upstream";
 
 interface GeminiGenerateResponse {
   candidates?: Array<{
@@ -52,10 +53,11 @@ interface GeminiGenerateResponse {
   error?: { message?: unknown };
 }
 
-function modelOf(host: ServerHost): string {
+async function modelOf(host: ServerHost): Promise<string> {
   const seam = host.options.model;
   if (typeof seam === "string" && seam.trim()) return bareModelId(seam.trim());
-  return bareModelId(modelFor("chat", { env: process.env }).id);
+  const userSettings = await host.userModelSettings?.().catch(() => null);
+  return bareModelId(modelFor("chat", { env: process.env, userSettings }).id);
 }
 
 function extractGeminiText(payload: GeminiGenerateResponse): string {
@@ -103,6 +105,21 @@ async function handleBuild(req: ModuleRequest, host: ServerHost): Promise<Module
     };
   }
 
+  // D6 guard (OS1 ADR 0330): refuse in-place single-file HTML overwrites of
+  // multi-file workstation prototypes BEFORE spending a model call.
+  if (body.itemId?.trim()) {
+    const targetId = body.itemId.trim();
+    const snapshot = await host.canvas(req.canvasId);
+    const existing = snapshot.canvas.items[targetId];
+    if (!existing) {
+      return { status: 404, body: { error: `item not found: ${targetId}`, code: BAD_REQUEST } };
+    }
+    const refusal = prototypeOverwriteRefusal(existing);
+    if (refusal) {
+      return { status: 409, body: refusal };
+    }
+  }
+
   const resolved = await host.resolveKey("gemini");
   if (!resolved) {
     return { status: 503, body: { error: "this home has no Gemini key", code: UNAVAILABLE } };
@@ -114,65 +131,98 @@ async function handleBuild(req: ModuleRequest, host: ServerHost): Promise<Module
     return { status: 400, body: { error: "an actor is required to build a prototype", code: BAD_REQUEST } };
   }
 
-  const model = modelOf(host);
+  const model = await modelOf(host);
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const detail =
     tier === "standard"
       ? "Build a rich, interactive, responsive, self-contained HTML5 prototype with inline CSS and vanilla JS."
       : "Build a concise, clean, self-contained HTML5 prototype with inline CSS.";
 
-  let rawHtml: string;
-  try {
-    const res = await host.fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-goog-api-key": resolved.key,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                text: `${detail} Do not reference external scripts. Return only the complete HTML document.\n\nPrompt: ${body.prompt.trim()}`,
-              },
-            ],
-          },
-        ],
-      }),
-    });
-    const text = await res.text();
-    if (!res.ok) {
-      let said = text.slice(0, 300);
-      try {
-        const parsed = JSON.parse(text) as GeminiGenerateResponse;
-        if (typeof parsed.error?.message === "string" && parsed.error.message) {
-          said = parsed.error.message;
+  const callModel = async (
+    promptText: string,
+  ): Promise<{ ok: true; text: string } | { ok: false; response: ModuleResponse }> => {
+    try {
+      const res = await host.fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-goog-api-key": resolved.key,
+        },
+        body: JSON.stringify({
+          contents: [{ role: "user", parts: [{ text: promptText }] }],
+        }),
+      });
+      const text = await res.text();
+      if (!res.ok) {
+        let said = text.slice(0, 300);
+        try {
+          const parsed = JSON.parse(text) as GeminiGenerateResponse;
+          if (typeof parsed.error?.message === "string" && parsed.error.message) {
+            said = parsed.error.message;
+          }
+        } catch {
+          // non-JSON upstream error
         }
-      } catch {
-        // non-JSON upstream error
+        const classified = classifyPrototypeFailure({ status: res.status, message: said });
+        return {
+          ok: false,
+          response: {
+            status: classified.httpStatus,
+            body: {
+              error: scrub(`Gemini refused the prototype build (${res.status}): ${said}`),
+              code: classified.code,
+              failureKind: classified.kind,
+              retryable: classified.retryable,
+            },
+          },
+        };
       }
+      const parsed = JSON.parse(text) as GeminiGenerateResponse;
+      return { ok: true, text: scrub(extractGeminiText(parsed)) };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const classified = classifyPrototypeFailure({ message: msg });
       return {
-        status: 502,
-        body: { error: scrub(`Gemini refused the prototype build (${res.status}): ${said}`), code: UPSTREAM },
+        ok: false,
+        response: {
+          status: classified.httpStatus,
+          body: {
+            error: scrub(`Gemini prototype build failed: ${msg}`),
+            code: classified.code,
+            failureKind: classified.kind,
+            retryable: classified.retryable,
+          },
+        },
       };
     }
-    const parsed = JSON.parse(text) as GeminiGenerateResponse;
-    rawHtml = scrub(extractGeminiText(parsed));
-  } catch (err) {
-    return {
-      status: 502,
-      body: {
-        error: scrub(`Gemini prototype build failed: ${err instanceof Error ? err.message : String(err)}`),
-        code: UPSTREAM,
-      },
-    };
-  }
+  };
 
-  const validated = validateSelfContainedHtml(rawHtml);
+  const basePrompt = `${detail} Do not reference external scripts. Return only the complete HTML document.\n\nPrompt: ${body.prompt.trim()}`;
+  const firstAttempt = await callModel(basePrompt);
+  if (!firstAttempt.ok) return firstAttempt.response;
+
+  let validated = validateSelfContainedHtml(firstAttempt.text);
+  let repaired = false;
+  // ADR 0325: at most one bounded repair turn when HTML validation fails.
   if (!validated.ok) {
-    return { status: 502, body: { error: validated.error, code: UPSTREAM } };
+    const repairPrompt = `${basePrompt}\n\nYour previous draft failed validation: ${validated.error}. Return ONLY a valid, self-contained HTML5 document with no external scripts.`;
+    const repairAttempt = await callModel(repairPrompt);
+    if (!repairAttempt.ok) return repairAttempt.response;
+    validated = validateSelfContainedHtml(repairAttempt.text);
+    if (validated.ok) {
+      repaired = true;
+    } else {
+      const classified = classifyPrototypeFailure({ validationFailed: true, message: validated.error });
+      return {
+        status: classified.httpStatus,
+        body: {
+          error: validated.error,
+          code: classified.code,
+          failureKind: classified.kind,
+          retryable: classified.retryable,
+        },
+      };
+    }
   }
 
   const filename = `prototype-${tier}.html`;
@@ -230,6 +280,7 @@ async function handleBuild(req: ModuleRequest, host: ServerHost): Promise<Module
         tier,
         model,
         credentialRef: resolved.credentialRef,
+        ...(repaired ? { repaired: true } : {}),
       } satisfies PrototypeBuiltResponse,
     };
   }
@@ -270,6 +321,7 @@ async function handleBuild(req: ModuleRequest, host: ServerHost): Promise<Module
       tier,
       model,
       credentialRef: resolved.credentialRef,
+      ...(repaired ? { repaired: true } : {}),
     } satisfies PrototypeBuiltResponse,
   };
 }

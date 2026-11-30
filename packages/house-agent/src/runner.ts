@@ -40,6 +40,7 @@ import {
   type Operation,
   type PresenceSession,
   type ResolvedModel,
+  type UserModelSettings,
 } from "@isocan/core";
 import {
   HOUSE_HANDLE,
@@ -95,6 +96,8 @@ export interface HouseAgentOptions {
   actor: Actor;
   modelAdapter?: HouseModelAdapter | undefined;
   env?: Record<string, string | undefined> | undefined;
+  /** Optional per-account model preferences mirrored at `/api/me/model-settings` (OS1 ADR 0329). */
+  userSettings?: UserModelSettings | null | undefined;
   waitTimeoutMs?: number | undefined;
   onLog?: ((message: string) => void) | undefined;
 }
@@ -352,6 +355,7 @@ export class HouseAgent {
   private readonly actor: Actor;
   private readonly modelAdapter: HouseModelAdapter;
   private readonly env: Record<string, string | undefined>;
+  private readonly userSettings: UserModelSettings | null;
   private readonly waitTimeoutMs: number;
   private readonly onLog: (message: string) => void;
   private sessionId: string | null = null;
@@ -362,6 +366,7 @@ export class HouseAgent {
     this.canvasId = options.canvasId;
     this.actor = options.actor;
     this.env = options.env ?? process.env;
+    this.userSettings = options.userSettings ?? null;
     this.modelAdapter = options.modelAdapter ?? createDefaultModelAdapter(this.env);
     this.waitTimeoutMs = options.waitTimeoutMs ?? 30_000;
     this.onLog = options.onLog ?? (() => {});
@@ -537,7 +542,7 @@ export class HouseAgent {
       },
     });
 
-    const resolvedModel = modelFor("chat", { env: this.env });
+    const resolvedModel = modelFor("chat", { env: this.env, userSettings: this.userSettings });
 
     try {
       if (this.sessionId) {

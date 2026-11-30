@@ -28,7 +28,7 @@ import type {
   ServerModule,
 } from "@isocan/core";
 import { CREDENTIAL_REF_PROP } from "@isocan/core/keys";
-import { bareModelId, modelFor } from "@isocan/core/models";
+import { bareModelId, MODELS, modelFor } from "@isocan/core/models";
 import {
   isOmniVideoModel,
   validateVideoAspectRatio,
@@ -70,6 +70,8 @@ interface StoredVideoJobRequest {
   sourceMimeType?: string;
   durationSeconds?: VideoDuration;
   aspectRatio?: VideoAspectRatio;
+  /** True when the caller explicitly passed `model` (blocks automatic Omni → Veo fallback; OS1 `78b7fe78`). */
+  explicitModel?: boolean;
 }
 
 function scrubKey(text: string, key: string): string {
@@ -97,7 +99,17 @@ function parseStoredRequest(raw: unknown): StoredVideoJobRequest {
     ...(typeof obj.sourceMimeType === "string" && obj.sourceMimeType ? { sourceMimeType: obj.sourceMimeType } : {}),
     ...(typeof obj.durationSeconds === "number" ? { durationSeconds: obj.durationSeconds } : {}),
     ...(typeof obj.aspectRatio === "string" ? { aspectRatio: obj.aspectRatio } : {}),
+    ...(obj.explicitModel === true ? { explicitModel: true } : {}),
   };
+}
+
+function isTransientOmniStatus(status: number): boolean {
+  return status === 408 || status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
+function isTransientOmniError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /\b(?:408|429|500|502|503|504)\b|timeout|timed out|rate[\s_-]?limit|network|fetch failed|econn|unavailable/i.test(msg);
 }
 
 interface ExtractedVideo {
@@ -239,49 +251,7 @@ export const videoJobRunner: ServerJobRunner = {
       }
     }
 
-    try {
-      if (isOmniVideoModel(model)) {
-        const input: unknown[] = [{ type: "text", text: stored.prompt }];
-        if (sourceImage) {
-          input.push({ type: "image", mime_type: sourceImage.mimeType, data: sourceImage.base64 });
-        }
-        const res = await host.fetch(`${GEMINI_API_BASE}/interactions`, {
-          method: "POST",
-          headers: { "content-type": "application/json", "x-goog-api-key": key },
-          body: JSON.stringify({
-            model,
-            input,
-            response_modalities: ["video"],
-            background: true,
-            ...(stored.aspectRatio ? { aspect_ratio: stored.aspectRatio } : {}),
-            ...(stored.durationSeconds ? { duration_seconds: stored.durationSeconds } : {}),
-          }),
-        });
-        const text = await res.text();
-        if (!res.ok) {
-          throw new Error(scrubKey(`Gemini video start failed (${res.status}): ${extractErrorMessage(text)}`, key));
-        }
-        const payload = JSON.parse(text) as Record<string, unknown>;
-        const immediateVideo = extractVideoFromPayload(payload);
-        if (immediateVideo && (payload.status === "completed" || payload.done === true)) {
-          const downloaded = await resolveVideoBytes(immediateVideo, key, host);
-          return {
-            immediate: {
-              bytes: downloaded.bytes,
-              mimeType: downloaded.mimeType,
-              filename: videoFilename(stored.prompt, model),
-            },
-          };
-        }
-        const rawId = typeof payload.id === "string" && payload.id ? payload.id : typeof payload.name === "string" ? payload.name : "";
-        if (!rawId) {
-          throw new Error("Gemini Omni did not return an interaction id");
-        }
-        const externalId = rawId.startsWith("interactions/") || rawId.includes("/operations/") ? rawId : `interactions/${rawId}`;
-        return { externalId };
-      }
-
-      // Veo / default predictLongRunning shape
+    const startVeo = async (veoModel: string): Promise<JobStartResult> => {
       const instance: Record<string, unknown> = { prompt: stored.prompt };
       if (sourceImage) {
         instance.image = {
@@ -293,7 +263,7 @@ export const videoJobRunner: ServerJobRunner = {
       if (stored.aspectRatio) parameters.aspectRatio = stored.aspectRatio;
       if (stored.durationSeconds) parameters.durationSeconds = Math.min(8, stored.durationSeconds);
 
-      const endpoint = `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:predictLongRunning`;
+      const endpoint = `${GEMINI_API_BASE}/models/${encodeURIComponent(veoModel)}:predictLongRunning`;
       const res = await host.fetch(endpoint, {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": key },
@@ -315,7 +285,7 @@ export const videoJobRunner: ServerJobRunner = {
             immediate: {
               bytes: downloaded.bytes,
               mimeType: downloaded.mimeType,
-              filename: videoFilename(stored.prompt, model),
+              filename: videoFilename(stored.prompt, veoModel),
             },
           };
         }
@@ -325,6 +295,69 @@ export const videoJobRunner: ServerJobRunner = {
         throw new Error("Veo did not return an operation name");
       }
       return { externalId: opName };
+    };
+
+    try {
+      if (isOmniVideoModel(model)) {
+        const canFallbackToVeo =
+          !stored.explicitModel &&
+          stored.durationSeconds !== 10 &&
+          MODELS.video.fallbacks.length > 0;
+        const input: unknown[] = [{ type: "text", text: stored.prompt }];
+        if (sourceImage) {
+          input.push({ type: "image", mime_type: sourceImage.mimeType, data: sourceImage.base64 });
+        }
+        let omniPayload: Record<string, unknown>;
+        try {
+          const res = await host.fetch(`${GEMINI_API_BASE}/interactions`, {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-goog-api-key": key },
+            body: JSON.stringify({
+              model,
+              input,
+              response_modalities: ["video"],
+              background: true,
+              ...(stored.aspectRatio ? { aspect_ratio: stored.aspectRatio } : {}),
+              ...(stored.durationSeconds ? { duration_seconds: stored.durationSeconds } : {}),
+            }),
+          });
+          const text = await res.text();
+          if (!res.ok) {
+            if (canFallbackToVeo && isTransientOmniStatus(res.status)) {
+              const fallbackModel = bareModelId(MODELS.video.fallbacks[0]!).replace(/^models\//, "");
+              return await startVeo(fallbackModel);
+            }
+            throw new Error(scrubKey(`Gemini video start failed (${res.status}): ${extractErrorMessage(text)}`, key));
+          }
+          omniPayload = JSON.parse(text) as Record<string, unknown>;
+        } catch (omniErr) {
+          if (canFallbackToVeo && isTransientOmniError(omniErr)) {
+            const fallbackModel = bareModelId(MODELS.video.fallbacks[0]!).replace(/^models\//, "");
+            return await startVeo(fallbackModel);
+          }
+          throw omniErr;
+        }
+        const immediateVideo = extractVideoFromPayload(omniPayload);
+        if (immediateVideo && (omniPayload.status === "completed" || omniPayload.done === true)) {
+          const downloaded = await resolveVideoBytes(immediateVideo, key, host);
+          return {
+            immediate: {
+              bytes: downloaded.bytes,
+              mimeType: downloaded.mimeType,
+              filename: videoFilename(stored.prompt, model),
+            },
+          };
+        }
+        const rawId = typeof omniPayload.id === "string" && omniPayload.id ? omniPayload.id : typeof omniPayload.name === "string" ? omniPayload.name : "";
+        if (!rawId) {
+          throw new Error("Gemini Omni did not return an interaction id");
+        }
+        const externalId = rawId.startsWith("interactions/") || rawId.includes("/operations/") ? rawId : `interactions/${rawId}`;
+        return { externalId };
+      }
+
+      // Veo / default predictLongRunning shape
+      return await startVeo(model);
     } catch (err) {
       throw new Error(scrubKey(err instanceof Error ? err.message : String(err), key));
     }
@@ -452,11 +485,12 @@ async function resolveActor(body: VideoGenerateRequest, host: ServerHost): Promi
   return (await host.defaultActor?.()) ?? null;
 }
 
-function defaultModelOf(host: ServerHost, explicit?: string): string {
+async function defaultModelOf(host: ServerHost, explicit?: string): Promise<string> {
   if (explicit?.trim()) return bareModelId(explicit.trim());
   const seam = host.options.model;
   if (typeof seam === "string" && seam.trim()) return bareModelId(seam.trim());
-  return bareModelId(modelFor("video", { env: process.env }).id);
+  const userSettings = await host.userModelSettings?.().catch(() => null);
+  return bareModelId(modelFor("video", { env: process.env, userSettings }).id);
 }
 
 async function generateVideo(req: ModuleRequest, host: ServerHost): Promise<ModuleResponse> {
@@ -492,7 +526,7 @@ async function generateVideo(req: ModuleRequest, host: ServerHost): Promise<Modu
     };
   }
 
-  const model = defaultModelOf(host, body.model);
+  const model = await defaultModelOf(host, body.model);
   const fromItemId = body.fromItem?.trim();
 
   let sourceBlobHash: string | undefined;
@@ -520,6 +554,7 @@ async function generateVideo(req: ModuleRequest, host: ServerHost): Promise<Modu
     ...(sourceMimeType ? { sourceMimeType } : {}),
     ...(durationCheck.ok && durationCheck.durationSeconds !== undefined ? { durationSeconds: durationCheck.durationSeconds } : {}),
     ...(aspectCheck.ok && aspectCheck.aspectRatio !== undefined ? { aspectRatio: aspectCheck.aspectRatio } : {}),
+    ...(body.model?.trim() ? { explicitModel: true } : {}),
   };
 
   const title = prompt.length > 64 ? `${prompt.slice(0, 61)}…` : prompt;
