@@ -19,6 +19,7 @@ import type { InspectorFacts, WebModule } from "@isocan/core";
 import {
   PROTOTYPE_BUILD_ROUTE,
   PROTOTYPE_PROPS,
+  isMultiFilePrototypeItem,
   isPrototypeTier,
   prototypeModule,
   type PrototypeBuildResponse,
@@ -27,10 +28,12 @@ import {
 export function PrototypeInspector({ canvasId, item, host }: InspectorFacts) {
   const tierRaw = item.properties[PROTOTYPE_PROPS.tier];
   const prompt = item.properties[PROTOTYPE_PROPS.prompt];
+  const multiFile = isMultiFilePrototypeItem(item);
+  const sourcePath = item.properties[PROTOTYPE_PROPS.sourcePath] || item.properties["workbench.workspace"];
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
-  if (!tierRaw) return null;
+  if (!tierRaw && !multiFile) return null;
   const tier = isPrototypeTier(tierRaw) ? tierRaw : "quick";
 
   async function onRebuild() {
@@ -83,7 +86,12 @@ export function PrototypeInspector({ canvasId, item, host }: InspectorFacts) {
             {problem}
           </p>
         ) : null}
-        {prompt && tier !== "app" ? (
+        {sourcePath ? (
+          <p style={{ margin: 0, opacity: 0.75, fontFamily: "monospace", fontSize: "11px" }}>
+            Source: {sourcePath}
+          </p>
+        ) : null}
+        {prompt && tier !== "app" && !multiFile ? (
           <button type="button" className="btn" disabled={busy} onClick={() => void onRebuild()}>
             {busy ? "Rebuilding…" : "Rebuild"}
           </button>

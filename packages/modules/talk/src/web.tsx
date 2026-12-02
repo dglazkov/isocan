@@ -104,7 +104,7 @@ const METER_COUNT = 5;
  *  between paints is what makes the bars glide rather than jump. */
 const METER_INTERVAL_MS = 60;
 
-type SessionState = "idle" | "live" | "refused";
+type SessionState = "idle" | "connecting" | "live" | "refused";
 
 /**
  * **The meter's own rules, shared by every surface that draws one.**
@@ -757,7 +757,13 @@ export async function requestLiveToken(canvasId: string, fetchImpl: typeof fetch
  */
 function useTalkSession(facts: PanelFacts, autoStart = false) {
   const [model, setModel] = useState(() => localStorage.getItem(MODEL_SHELF) ?? LIVE_MODEL);
-  const [state, setState] = useState<SessionState>("idle");
+  const [state, setStateValue] = useState<SessionState>("idle");
+  const stateRef = useRef<SessionState>("idle");
+  const setState = useCallback((next: SessionState) => {
+    stateRef.current = next;
+    setStateValue(next);
+  }, []);
+  const [error, setError] = useState<string | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   /** Which voice answers. A ref as well as state because `start` reads it
    *  while building the setup frame, and a stale closure there would open the
@@ -877,16 +883,25 @@ function useTalkSession(facts: PanelFacts, autoStart = false) {
     inMeter.current.reset();
     inPaintRef.current(0);
     outPaintRef.current(0);
+    setError(null);
     setState("idle");
     // The once-guard is per SESSION, not per mount: StrictMode unmounts a
     // fresh mount in dev (start, stop, start), and the second mount must be
     // allowed to begin again — a guard that never resets is how the
     // auto-start silently became a dead panel on the dev server.
     autoStartedRef.current = false;
-  }, []);
+  }, [setState]);
+
+  const dismissError = useCallback(() => {
+    setError(null);
+    if (stateRef.current === "refused") setState("idle");
+  }, [setState]);
 
   const start = useCallback(async () => {
+    if (stateRef.current === "connecting" || stateRef.current === "live") return;
     localStorage.setItem(MODEL_SHELF, model.trim());
+    setError(null);
+    setState("connecting");
     say("system", "opening the live session…");
     const generation = generationRef.current;
     let token: string;
@@ -894,8 +909,10 @@ function useTalkSession(facts: PanelFacts, autoStart = false) {
       token = (await requestLiveToken(factsRef.current.canvasId)).token;
     } catch (err) {
       if (generationRef.current !== generation) return;
+      const msg = (err as Error).message || "could not start voice session";
+      setError(msg);
       setState("refused");
-      say("system", `no voice session — ${(err as Error).message}`);
+      say("system", `no voice session — ${msg}`);
       return;
     }
     // Stopped while the token was on its way: it goes unused and expires.
@@ -967,6 +984,8 @@ function useTalkSession(facts: PanelFacts, autoStart = false) {
       socket.send(JSON.stringify(liveSetup(model.trim(), instructions, undefined, voiceRef.current)));
     };
     socket.onclose = (event: CloseEvent) => {
+      if (socketRef.current !== socket) return;
+      socketRef.current = null;
       void shadowRef.current?.flush();
       shadowRef.current = null;
       void fastRef.current?.flush();
@@ -975,24 +994,34 @@ function useTalkSession(facts: PanelFacts, autoStart = false) {
       captureRef.current = null;
       inPaintRef.current(0);
       outPaintRef.current(0);
-      setState("idle");
       // The provider's own words, verbatim: an invalid key and a dead model
       // both close here, and a silent close is how a refusal reads as "nothing
       // happened".
       if (event.code !== 1000) {
-        say("system", `provider closed: ${event.code}${event.reason ? ` — ${event.reason}` : ""}`);
+        const msg = `provider closed: ${event.code}${event.reason ? ` — ${event.reason}` : ""}`;
+        say("system", msg);
+        if (stateRef.current !== "refused") {
+          setError(msg);
+          setState("refused");
+        }
+        return;
       }
+      if (stateRef.current !== "refused") setState("idle");
     };
     socket.onerror = () => {
+      const msg = "the live socket refused the connection";
+      setError(msg);
       setState("refused");
-      say("system", "the live socket refused the connection");
+      say("system", msg);
     };
     socket.onmessage = async (event: MessageEvent) => {
       const message = await decodeMessage(event.data);
       if (!message) return;
       if (message.error) {
+        const msg = String((message.error as { message?: string })?.message ?? JSON.stringify(message.error));
+        setError(msg);
         setState("refused");
-        say("system", String((message.error as { message?: string })?.message ?? JSON.stringify(message.error)));
+        say("system", msg);
         return;
       }
       if (message.setupComplete) {
@@ -1139,11 +1168,13 @@ function useTalkSession(facts: PanelFacts, autoStart = false) {
       }
       captureRef.current = captureHandle;
     } catch (err) {
+      const msg = `microphone refused — ${String((err as Error).message ?? err)}`;
+      setError(msg);
       setState("refused");
-      say("system", `microphone refused — ${String((err as Error).message ?? err)}`);
+      say("system", msg);
       socket.close();
     }
-  }, [model, say, seal]);
+  }, [model, say, seal, setState]);
 
   // The door was the press: open means listen.
   useEffect(() => {
@@ -1169,6 +1200,8 @@ function useTalkSession(facts: PanelFacts, autoStart = false) {
 
   return {
     state,
+    error,
+    dismissError,
     lines,
     model,
     setModel,
@@ -1612,8 +1645,8 @@ function ConfigDialog(facts: DialogFacts) {
         <button
           type="button"
           className={`talk-mic ${session.state === "live" ? "talk-mic-live" : ""}`}
-          onClick={() => (session.state === "live" ? session.stop() : void session.start())}
-          aria-label={session.state === "live" ? "Listening — press to end" : "Test listen"}
+          onClick={() => (session.state === "live" || session.state === "connecting" ? session.stop() : void session.start())}
+          aria-label={session.state === "live" ? "Listening — press to end" : session.state === "connecting" ? "Connecting — press to cancel" : "Test listen"}
         >
           <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
             <path
@@ -1753,10 +1786,42 @@ const COMPOSER_CSS = `
   .talk-voice select:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
   /* --ink-muted (BC-6, 27 Sep 2026): --muted is defined nowhere, so the log's quiet text drew in full ink. */
   .talk-log-dest { flex: 1; font-size: 10px; color: var(--ink-muted); font-style: italic; }
-  .talk-bar-stop {
+      .talk-bar-stop {
         width: 28px; height: 28px; border-radius: 50%; flex: none;
         display: grid; place-items: center; border: none;
         background: var(--accent); color: var(--accent-ink); cursor: pointer;
+      }
+      .talk-bar-status {
+        border-color: var(--line); background: var(--card); color: var(--ink);
+      }
+      .talk-bar-error {
+        border-color: var(--danger); background: var(--card); color: var(--ink);
+        flex-wrap: wrap;
+      }
+      .talk-bar-dot {
+        width: 8px; height: 8px; border-radius: 50%; flex: none;
+        background: var(--accent); animation: talk-composer-pulse 1.2s ease-in-out infinite;
+      }
+      @keyframes talk-composer-pulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.3; }
+      }
+      .talk-bar-msg {
+        flex: 1 1 160px; min-width: 0; font-size: 12px; line-height: 1.35;
+        color: var(--ink); word-break: break-word;
+      }
+      .talk-bar-actions {
+        display: inline-flex; align-items: center; gap: 6px; flex: none; margin-left: auto;
+      }
+      .talk-bar-btn {
+        height: 26px; padding: 0 9px; border-radius: 999px;
+        border: 1px solid var(--line); background: var(--glass-chip, transparent);
+        color: var(--ink); font-size: 11px; font-weight: 500; cursor: pointer;
+      }
+      .talk-bar-btn:hover { background: var(--chip-hover); }
+      .talk-bar-dismiss {
+        width: 26px; height: 26px; padding: 0; display: grid; place-items: center;
+        border-radius: 50%; font-size: 14px; line-height: 1;
       }
       .talk-bar-stop:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   /* VoiceBeam wraps the bar in its own element, which is the thing the shell
@@ -1971,7 +2036,9 @@ function ComposerMic({ canvasId, canvas, host, groupMode, theme, selection, acti
    * never reaches "live", so the row is never held for a session that is not
    * happening.
    */
-  const wantsRow = live || configOpen;
+  const connecting = session.state === "connecting";
+  const refused = session.state === "refused" && Boolean(session.error);
+  const wantsRow = live || connecting || refused || configOpen;
   useEffect(() => {
     if (wantsRow !== active) takeOver(wantsRow);
   }, [wantsRow, active, takeOver]);
@@ -1980,6 +2047,64 @@ function ComposerMic({ canvasId, canvas, host, groupMode, theme, selection, acti
     return (
       <>
         <ConfigPop session={session} onClose={() => setConfigOpen(false)} />
+        <style>{COMPOSER_CSS}</style>
+      </>
+    );
+  }
+
+  if (connecting) {
+    return (
+      <>
+        <div className="talk-bar talk-bar-status" role="status" aria-live="polite">
+          <span className="talk-bar-dot" aria-hidden="true" />
+          <span className="talk-bar-msg">Connecting to voice…</span>
+          <button
+            type="button"
+            className="talk-bar-stop"
+            onClick={() => session.stop()}
+            aria-label="Cancel voice connection"
+            title="Cancel"
+          >
+            <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+              <rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" />
+            </svg>
+          </button>
+        </div>
+        <style>{COMPOSER_CSS}</style>
+      </>
+    );
+  }
+
+  if (refused) {
+    return (
+      <>
+        <div className="talk-bar talk-bar-error" role="alert">
+          <span className="talk-bar-msg">{session.error}</span>
+          <span className="talk-bar-actions">
+            <button type="button" className="talk-bar-btn" onClick={() => void session.start()}>
+              Retry
+            </button>
+            <button
+              type="button"
+              className="talk-bar-btn"
+              onClick={() => {
+                session.dismissError();
+                setConfigOpen(true);
+              }}
+            >
+              Settings
+            </button>
+            <button
+              type="button"
+              className="talk-bar-btn talk-bar-dismiss"
+              onClick={() => session.dismissError()}
+              aria-label="Dismiss voice error"
+              title="Dismiss"
+            >
+              ×
+            </button>
+          </span>
+        </div>
         <style>{COMPOSER_CSS}</style>
       </>
     );

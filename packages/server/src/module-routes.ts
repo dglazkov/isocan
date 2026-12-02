@@ -26,7 +26,9 @@ import { SERVER_MODULES } from "./server-modules.ts";
 import type { Store } from "./store.ts";
 import { pictureToSend } from "./summary-pictures.ts";
 import { type TextModel, warnRefusedKeys } from "./text.ts";
+import { logScrubbed502 } from "./diagnostics.ts";
 import { resolveCallerId, type UserKeyStore } from "./user-keys.ts";
+import type { UserModelSettingsStore } from "./user-model-settings.ts";
 import type { Workstation } from "./workstation.ts";
 
 /**
@@ -93,6 +95,8 @@ interface ModuleRouteScope {
   textKeysHome: string | null;
   /** Per-user BYOK key store (`user-keys.ts`), overriding env and home keys per call. */
   userKeys: UserKeyStore | null;
+  /** Per-account mirrored model & thinking preferences (`user-model-settings.ts`; OS1 ADR 0329). */
+  userModelSettings?: UserModelSettingsStore | null;
   /** A badge's claim rows, for resolving per-user BYOK identity. */
   claimsOf: (badgeId: string) => Promise<ActorClaim[]>;
   /** The model routes' door, owner-only rule, person lookup and keys-home default — handed in so they are the same closures. */
@@ -135,6 +139,15 @@ function queryOf(req: FastifyRequest): Readonly<Record<string, string>> {
   return out;
 }
 
+function headersOf(req: FastifyRequest): Readonly<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (typeof v === "string") out[k.toLowerCase()] = v;
+    else if (Array.isArray(v) && typeof v[0] === "string") out[k.toLowerCase()] = v[0];
+  }
+  return out;
+}
+
 /** The canvas an ask names: `canvasId` in a POST body, `?canvasId=` on a GET. */
 function canvasIdOf(route: ServerRoute, body: unknown, query: Readonly<Record<string, string>>): string | null {
   const named = route.method === "GET" ? query.canvasId : (body as { canvasId?: unknown } | null)?.canvasId;
@@ -149,7 +162,7 @@ function actorOf(body: unknown): Actor | undefined {
 
 /** Mount every server module's `/api/m/<slug>/*` routes and async job runners onto Fastify. */
 export function registerModuleRoutes(app: FastifyInstance, scope: ModuleRouteScope, entries: readonly ServerModuleEntry[] = SERVER_MODULES): void {
-  const { engine, store, jobs, workstation, options, textModel, textKeysHome, userKeys, claimsOf, door, notTheOwners, personFor, keysHomeOf } = scope;
+  const { engine, store, jobs, workstation, options, textModel, textKeysHome, userKeys, userModelSettings = null, claimsOf, door, notTheOwners, personFor, keysHomeOf } = scope;
   const homes = workstation?.homes ?? null;
   for (const entry of entries) {
     const seams = entry.seams?.(options) ?? {};
@@ -250,6 +263,7 @@ export function registerModuleRoutes(app: FastifyInstance, scope: ModuleRouteSco
           },
           keyFor: async (of) => (await resolveForHost(of))?.key ?? null,
           resolveKey: resolveForHost,
+          userModelSettings: async () => (callerId && userModelSettings ? userModelSettings.getFailOpen(callerId) : null),
           canvas: (id) => engine.getSnapshot(id),
           listCanvases: async () => {
             const admitted = new Set(req.badge!.admissions.map((a) => a.canvasId));
@@ -293,7 +307,18 @@ export function registerModuleRoutes(app: FastifyInstance, scope: ModuleRouteSco
           options: { ...(keysHome ? { dataDir: keysHome } : {}), ...seams },
           log: (line) => console.warn(`[isocan] ${slug}: ${line}`),
         };
-        const answer = await route.handler({ canvasId, body, query, badgeId }, host);
+        const answer = await route.handler({ canvasId, body, query, badgeId, headers: headersOf(req) }, host);
+        if (answer.headers) {
+          for (const [k, v] of Object.entries(answer.headers)) reply.header(k, v);
+        }
+        if (answer.status === 502) {
+          const code =
+            answer.body && typeof answer.body === "object" && typeof (answer.body as { code?: unknown }).code === "string"
+              ? (answer.body as { code: string }).code
+              : "module_upstream_502";
+          logScrubbed502({ route: path, caller: callerId ?? badgeId, source: slug, classification: code });
+        }
+        if (answer.status === 304) return reply.status(304).send();
         return reply.status(answer.status).send(answer.body);
       };
       const opts = route.method === "POST" ? { bodyLimit: route.bodyLimit ?? 16 * 1024 } : {};
