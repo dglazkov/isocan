@@ -36,12 +36,12 @@ import {
  *   a `PUT` was in flight.
  */
 
-export type PullModelSettingsResult =
+type PullModelSettingsResult =
   | { status: "present"; modelSettings: UserModelSettings }
   | { status: "absent" }
   | { status: "unavailable" };
 
-export interface PushModelSettingsResult {
+interface PushModelSettingsResult {
   ok: boolean;
   status: number;
   modelSettings?: UserModelSettings | null;
@@ -50,7 +50,7 @@ export interface PushModelSettingsResult {
 const DEFAULT_DEBOUNCE_MS = 1_500;
 const RETRY_DELAY_MS = 400;
 
-export async function pullModelSettingsState(
+async function pullModelSettingsState(
   fetchImpl: typeof fetch = fetch,
 ): Promise<PullModelSettingsResult> {
   try {
@@ -67,6 +67,10 @@ export async function pullModelSettingsState(
   }
 }
 
+/**
+ * One `PUT` of the account mirror, retried once on a 5xx or network failure
+ * and never on a 4xx, so a lost `createOnly` race (409) stays lost.
+ */
 export async function pushModelSettings(
   modelSettings: UserModelSettings,
   opts: {
@@ -114,12 +118,17 @@ export async function pushModelSettings(
   }
 }
 
-export interface ModelSettingsSyncController {
+interface ModelSettingsSyncController {
   bootstrap(): Promise<PullModelSettingsResult>;
   notifyLocalChange(next: UserModelSettings): void;
   dispose(): void;
 }
 
+/**
+ * The browser side of the mirror: `bootstrap` pulls before it seeds
+ * anything, then `notifyLocalChange` debounces edits into pushes under the
+ * rules in the header above.
+ */
 export function createModelSettingsSyncController(opts: {
   getLocal: () => UserModelSettings;
   onRemotePresent?: (remote: UserModelSettings) => void;
