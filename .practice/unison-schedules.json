@@ -4,7 +4,7 @@
   "schedules": [
     {
       "id": "dependency-health",
-      "remoteId": null,
+      "remoteId": "136",
       "title": "Routine: Dependency and health review",
       "cadence": {
         "frequency": "weekly",
@@ -16,7 +16,7 @@
     },
     {
       "id": "performance",
-      "remoteId": null,
+      "remoteId": "137",
       "title": "Routine: Performance review",
       "cadence": {
         "frequency": "weekly",
@@ -28,7 +28,7 @@
     },
     {
       "id": "test-build-time",
-      "remoteId": null,
+      "remoteId": "138",
       "title": "Routine: Test and build time review",
       "cadence": {
         "frequency": "weekly",
@@ -40,7 +40,7 @@
     },
     {
       "id": "backlog-tidy",
-      "remoteId": null,
+      "remoteId": "139",
       "title": "Routine: Backlog tidy",
       "cadence": {
         "frequency": "weekly",
@@ -52,7 +52,7 @@
     },
     {
       "id": "dead-code-removal",
-      "remoteId": null,
+      "remoteId": "140",
       "title": "Routine: Dead-code removal review",
       "cadence": {
         "frequency": "weekly",
