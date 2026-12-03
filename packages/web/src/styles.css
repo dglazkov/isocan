@@ -6086,7 +6086,7 @@ body:has(.module-page) .proposal-toast {
    owns the row; this says where the control sits in it and how much room it
    gets when a module has asked for the whole thing. */
 .module-composer-control:not([hidden]) { display: flex; align-items: center; flex: none; }
-.module-composer-wide { flex: 1 1 100%; min-width: 0; }
+.module-composer-control.module-composer-wide:not([hidden]) { flex: 1 1 100%; min-width: 0; }
 
 /* ---------- floating popup drag & resize handles (lib/floatingbox.tsx) ---------- */
 .float-drag-bar {

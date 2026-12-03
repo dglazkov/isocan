@@ -21,7 +21,7 @@ import { itemKind } from "./kinds.ts";
 import { isGroupItem } from "./canvas-groups.ts";
 import { isArea, itemsIn } from "./area.ts";
 import { declaredEdgesOf } from "./edges.ts";
-import { describeFailure, formatFailureForGraph } from "./failures.ts";
+import { cleanDisplayLine, describeFailure, formatFailureForGraph } from "./failures.ts";
 import { describeStation, isAgentStation, isAgentTrace, readStationMeta } from "./agent-station.ts";
 import { summarizeOp } from "./work-visible.ts";
 
@@ -71,6 +71,8 @@ interface ContextGraphItem {
   containerId: string | null;
   currentVersionId: string;
   agentDescription?: string;
+  /** Prototype / workstation builder tag (`[workbench-app, source on <ws>]` or `[prototype]`; OS1 ADR 0330). */
+  prototypeTag?: string;
   failure?: string;
   leasedByHandle?: string;
   isStation?: boolean;
@@ -150,6 +152,28 @@ function readingOrderCompare(a: Pick<Item, "id" | "x" | "y">, b: Pick<Item, "id"
   if (rowA !== rowB) return rowA - rowB;
   if (a.x !== b.x) return a.x - b.x;
   return a.id.localeCompare(b.id);
+}
+
+function itemPrototypeTag(item: Item): string | undefined {
+  const props = item.properties ?? {};
+  const isMultiFile =
+    props["prototype.multiFile"] === "true" ||
+    Boolean(props["prototype.delegatedSession"]) ||
+    Boolean(props["workbench.driver"]) ||
+    Boolean(props["workbench.sourceRef"]);
+  if (isMultiFile) {
+    const rawSource =
+      props["workbench.workspace"] ||
+      props["prototype.sourceHost"] ||
+      props["workbench.sourceRef"] ||
+      props["workbench.driver"];
+    const source = cleanDisplayLine(rawSource, 80);
+    return source ? `[workbench-app, source on ${source}]` : "[workbench-app]";
+  }
+  if (props["prototype.tier"]) {
+    return "[prototype]";
+  }
+  return undefined;
 }
 
 function itemFailureLine(item: Item): string | undefined {
@@ -310,6 +334,7 @@ export function buildContextGraph(
       item.properties?.agentDescription?.trim() ||
       item.description?.trim() ||
       undefined;
+    const prototypeTag = itemPrototypeTag(item);
     const failure = itemFailureLine(item);
     const lease = leaseByItem.get(item.id);
     const isStation = stationIds.has(item.id);
@@ -324,6 +349,7 @@ export function buildContextGraph(
       containerId: item.containerId ?? null,
       currentVersionId: item.currentVersionId,
       ...(mode === "full" && desc ? { agentDescription: desc } : {}),
+      ...(prototypeTag ? { prototypeTag } : {}),
       ...(failure ? { failure } : {}),
       ...(lease ? { leasedByHandle: lease.handle } : {}),
       ...(isStation ? { isStation: true } : {}),
@@ -494,13 +520,14 @@ export function renderContextGraph(graph: ContextGraph): string {
     lines.push("", "## Items");
     for (const item of contentItems) {
       const leaseTag = item.leasedByHandle ? ` [leased:@${item.leasedByHandle}]` : "";
+      const protoTag = item.prototypeTag ? ` ${item.prototypeTag}` : "";
       const failTag = item.failure ? ` ${item.failure}` : "";
       const pos = `(${Math.round(item.x)},${Math.round(item.y)} ${Math.round(item.width)}x${Math.round(item.height)})`;
       const desc =
         graph.mode === "full" && item.agentDescription
           ? ` — ${item.agentDescription}`
           : "";
-      lines.push(`- ${item.id} [${item.kind}] "${item.title}" ${pos} v=${item.currentVersionId}${leaseTag}${failTag}${desc}`);
+      lines.push(`- ${item.id} [${item.kind}] "${item.title}" ${pos} v=${item.currentVersionId}${protoTag}${leaseTag}${failTag}${desc}`);
     }
   }
 

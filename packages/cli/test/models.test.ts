@@ -80,7 +80,7 @@ describe("isocan models", () => {
     expect(table.code, table.stderr).toBe(0);
     expect(table.stdout).toMatch(/^ROLE\s+MODEL\s+PROVIDER\s+KEY\s+FROM\s+STATUS/m);
     expect(table.stdout).toMatch(/^image\s+gemini-nano-banana-2\.1\s+gemini\s+no\s+default\s+wired/m);
-    expect(table.stdout).toMatch(/^video\s+\S+\s+gemini\s+no\s+default\s+reserved/m);
+    expect(table.stdout).toMatch(/^video\s+\S+\s+gemini\s+no\s+default\s+wired/m);
     expect(table.stdout).toContain(path.join(home, "keys.json"));
   });
 

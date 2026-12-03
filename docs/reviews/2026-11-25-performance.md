@@ -14,8 +14,8 @@ Run by `scripts/persona-run.mjs` at `4040e37`. **Nothing was changed.**
 
 | Finding | Outcome |
 | --- | --- |
-| the entry chunk a first visit downloads is 749667, past 747000 | unanswered |
-| bytes past the last size somebody agreed to is 267, past 0 of 749400 | unanswered |
+| the entry chunk a first visit downloads is 749667, past 747000 | accepted — 29 Nov: smooth slide transitions (#624) and OpenStitch lazy doors landed at 749,667 B (28–29 Nov sync added 0 B); 747,000 target kept as pressure |
+| bytes past the last size somebody agreed to is 267, past 0 of 749400 | accepted — 29 Nov: raised CEILING 749,400 → 754,700 (measured 749,667 + 5,000 headroom rounded up, per 5 Oct rule in `scripts/bundle-ceiling.mjs`) |
 
 `unanswered` until somebody writes `accepted` or `rejected`. **After 3 days
 an unanswered row fails `npm test`** — the queue can fail, so a correct report

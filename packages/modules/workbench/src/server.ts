@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import { createHash } from "node:crypto";
 import { nanoid } from "nanoid";
 import {
   BROWSER_MIME,
@@ -179,12 +180,34 @@ export const workbenchServer: ServerModule = {
         const registry = resolveRegistry(host);
         const driverId = req.query["driver"]?.trim();
         const workspace = req.query["workspace"]?.trim() || undefined;
+        const compact = req.query["compact"] === "1" || req.query["compact"] === "true";
+        const limitRaw = req.query["limit"] ? Number.parseInt(req.query["limit"], 10) : NaN;
+        const limit = Number.isFinite(limitRaw) && limitRaw > 0 ? Math.min(500, limitRaw) : undefined;
         const targets = driverId ? [registry.get(driverId)].filter((d): d is SessionDriver => Boolean(d)) : registry.list();
         if (driverId && targets.length === 0) {
           return notFound(`unknown driver "${driverId}"`);
         }
         const lists = await Promise.all(targets.map((d) => d.list(workspace).catch(() => [])));
-        return { status: 200, body: { sessions: lists.flat() } };
+        let sessions = lists.flat();
+        if (limit !== undefined) sessions = sessions.slice(0, limit);
+        const payload = compact
+          ? {
+              sessions: sessions.map((s) => ({
+                id: s.id,
+                driver: s.driver,
+                title: s.title,
+                status: s.status,
+                updatedAt: s.updatedAt,
+                ...(s.workspace ? { workspace: s.workspace } : {}),
+              })),
+            }
+          : { sessions };
+        const etag = `"${createHash("sha256").update(JSON.stringify(payload)).digest("hex").slice(0, 24)}"`;
+        const ifNoneMatch = req.headers?.["if-none-match"]?.trim();
+        if (ifNoneMatch && (ifNoneMatch === etag || ifNoneMatch === `W/${etag}`)) {
+          return { status: 304, body: undefined, headers: { etag } };
+        }
+        return { status: 200, body: payload, headers: { etag } };
       },
     },
     {

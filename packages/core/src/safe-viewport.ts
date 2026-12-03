@@ -1,0 +1,246 @@
+/**
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+/**
+ * **Safe-area viewport framing and per-canvas local viewport persistence**
+ * (OS1 ADR 0321).
+ *
+ * Pure geometry and LRU state helpers shared between web and CLI:
+ * - Subtract docked and floating overlays (`PromptPill`, `AgentDock`, rails)
+ *   to compute the unobstructed safe canvas rect.
+ * - Drop floating overlays first if the remaining box falls below 240x180;
+ *   fall back to zero insets if docked chrome alone leaves too little room.
+ * - Restore a client-local saved viewport on cold load only when the canvas is
+ *   empty or the saved view intersects live content; otherwise fit-all into
+ *   the safe rect.
+ */
+
+export const MIN_SAFE_WIDTH = 240;
+export const MIN_SAFE_HEIGHT = 180;
+export const MAX_SAVED_VIEWPORTS = 100;
+
+export interface SafeInsets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+export const ZERO_SAFE_INSETS: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+export interface OverlayInset {
+  readonly edge: "top" | "right" | "bottom" | "left";
+  readonly size: number;
+  readonly padding?: number;
+  /** Floating overlays (e.g. AgentDock) are dropped before docked panels when space is tight. */
+  readonly floating?: boolean;
+}
+
+export interface ScreenSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface ScreenRect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface WorldBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+export interface SavedViewport {
+  readonly tx: number;
+  readonly ty: number;
+  readonly scale: number;
+  readonly updatedAt: number;
+}
+
+export type ViewportHistoryMap = Readonly<Record<string, SavedViewport>>;
+
+function sumEdgeInsets(overlays: readonly OverlayInset[]): SafeInsets {
+  let top = 0;
+  let right = 0;
+  let bottom = 0;
+  let left = 0;
+  for (const ov of overlays) {
+    const total = Math.max(0, ov.size) + Math.max(0, ov.padding ?? 0);
+    if (total <= 0) continue;
+    if (ov.edge === "top") top = Math.max(top, total);
+    else if (ov.edge === "right") right = Math.max(right, total);
+    else if (ov.edge === "bottom") bottom = Math.max(bottom, total);
+    else if (ov.edge === "left") left = Math.max(left, total);
+  }
+  return { top, right, bottom, left };
+}
+
+function fitsMinSafe(view: ScreenSize, insets: SafeInsets): boolean {
+  return (
+    view.width - insets.left - insets.right >= MIN_SAFE_WIDTH &&
+    view.height - insets.top - insets.bottom >= MIN_SAFE_HEIGHT
+  );
+}
+
+/**
+ * Compute unobstructed safe insets from open overlays (OS1 ADR 0321).
+ *
+ * Drops `floating` overlays first when the remaining box shrinks below
+ * `240x180`; falls back to `ZERO_SAFE_INSETS` if docked panels alone leave
+ * less than the minimum safe box.
+ */
+export function computeSafeInsets(view: ScreenSize, overlays: readonly OverlayInset[]): SafeInsets {
+  if (view.width <= 0 || view.height <= 0 || overlays.length === 0) return ZERO_SAFE_INSETS;
+  const all = sumEdgeInsets(overlays);
+  if (fitsMinSafe(view, all)) return all;
+  const dockedOnly = sumEdgeInsets(overlays.filter((ov) => !ov.floating));
+  if (fitsMinSafe(view, dockedOnly)) return dockedOnly;
+  return ZERO_SAFE_INSETS;
+}
+
+/** Convert a viewport size + safe insets into the unobstructed screen rectangle. */
+export function safeScreenRect(view: ScreenSize, insets: SafeInsets = ZERO_SAFE_INSETS): ScreenRect {
+  return {
+    x: insets.left,
+    y: insets.top,
+    width: Math.max(1, view.width - insets.left - insets.right),
+    height: Math.max(1, view.height - insets.top - insets.bottom),
+  };
+}
+
+/** Clamp a saved viewport's scale to `[minScale, maxScale]`, guarding non-finite values. */
+export function clampSavedViewport(
+  saved: SavedViewport,
+  minScale = 0.05,
+  maxScale = 8,
+): SavedViewport | null {
+  if (!Number.isFinite(saved.tx) || !Number.isFinite(saved.ty) || !Number.isFinite(saved.scale) || saved.scale <= 0) {
+    return null;
+  }
+  return {
+    tx: saved.tx,
+    ty: saved.ty,
+    scale: Math.min(maxScale, Math.max(minScale, saved.scale)),
+    updatedAt: Number.isFinite(saved.updatedAt) ? saved.updatedAt : 0,
+  };
+}
+
+/** True when at least one world box intersects the visible world rectangle of `vp`. */
+export function viewportIntersectsAnyBox(
+  vp: { tx: number; ty: number; scale: number },
+  view: ScreenSize,
+  boxes: readonly WorldBox[],
+): boolean {
+  if (boxes.length === 0 || view.width <= 0 || view.height <= 0 || vp.scale <= 0) return false;
+  const minX = -vp.tx / vp.scale;
+  const minY = -vp.ty / vp.scale;
+  const maxX = (view.width - vp.tx) / vp.scale;
+  const maxY = (view.height - vp.ty) / vp.scale;
+  for (const b of boxes) {
+    if (b.x + b.width > minX && b.x < maxX && b.y + b.height > minY && b.y < maxY) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Fit a list of world boxes into a safe screen rect with padding and a max zoom cap. */
+export function fitBoxesInSafeRect(
+  boxes: readonly WorldBox[],
+  rect: ScreenRect,
+  opts: { padding?: number; minScale?: number; maxScale?: number; maxFitScale?: number } = {},
+): { tx: number; ty: number; scale: number } {
+  const padding = opts.padding ?? 64;
+  const minScale = opts.minScale ?? 0.05;
+  const maxScale = opts.maxScale ?? 8;
+  const maxFitScale = opts.maxFitScale ?? 1.5;
+  if (boxes.length === 0) {
+    return { tx: rect.x + rect.width / 2, ty: rect.y + rect.height / 2, scale: 1 };
+  }
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const b of boxes) {
+    minX = Math.min(minX, b.x);
+    minY = Math.min(minY, b.y);
+    maxX = Math.max(maxX, b.x + b.width);
+    maxY = Math.max(maxY, b.y + b.height);
+  }
+  const w = Math.max(maxX - minX, 1);
+  const h = Math.max(maxY - minY, 1);
+  const availW = Math.max(1, rect.width - padding * 2);
+  const availH = Math.max(1, rect.height - padding * 2);
+  const scale = Math.min(maxScale, Math.max(minScale, Math.min(availW / w, availH / h, maxFitScale)));
+  return {
+    scale,
+    tx: rect.x + (rect.width - w * scale) / 2 - minX * scale,
+    ty: rect.y + (rect.height - h * scale) / 2 - minY * scale,
+  };
+}
+
+/**
+ * Cold-load viewport choice (OS1 ADR 0321):
+ * - Restore the clamped saved viewport when the canvas is empty or the saved
+ *   camera intersects at least one visible non-ink item.
+ * - Otherwise fit all visible items into the unobstructed safe rect.
+ */
+export function chooseInitialViewport(opts: {
+  saved?: SavedViewport | null;
+  view: ScreenSize;
+  insets?: SafeInsets;
+  boxes: readonly WorldBox[];
+  minScale?: number;
+  maxScale?: number;
+}): { viewport: { tx: number; ty: number; scale: number }; source: "saved" | "fit" | "default" } {
+  const minScale = opts.minScale ?? 0.05;
+  const maxScale = opts.maxScale ?? 8;
+  const clamped = opts.saved ? clampSavedViewport(opts.saved, minScale, maxScale) : null;
+  if (clamped && (opts.boxes.length === 0 || viewportIntersectsAnyBox(clamped, opts.view, opts.boxes))) {
+    return { viewport: { tx: clamped.tx, ty: clamped.ty, scale: clamped.scale }, source: "saved" };
+  }
+  const rect = safeScreenRect(opts.view, opts.insets ?? ZERO_SAFE_INSETS);
+  if (opts.boxes.length === 0) {
+    return { viewport: { tx: rect.x + rect.width / 2, ty: rect.y + rect.height / 2, scale: 1 }, source: "default" };
+  }
+  return { viewport: fitBoxesInSafeRect(opts.boxes, rect, { minScale, maxScale }), source: "fit" };
+}
+
+/**
+ * Pure LRU update for per-account saved viewports, capped at `cap` (default 100).
+ * Keeps the most recently updated entries and evicts oldest `updatedAt` entries.
+ */
+export function updateViewportHistory(
+  history: ViewportHistoryMap,
+  canvasId: string,
+  entry: SavedViewport,
+  cap = MAX_SAVED_VIEWPORTS,
+): Record<string, SavedViewport> {
+  const next: Record<string, SavedViewport> = { ...history, [canvasId]: entry };
+  const keys = Object.keys(next);
+  if (keys.length <= cap) return next;
+  const sorted = keys.sort((a, b) => (next[b]!.updatedAt - next[a]!.updatedAt) || a.localeCompare(b));
+  const trimmed: Record<string, SavedViewport> = {};
+  for (const key of sorted.slice(0, Math.max(1, cap))) {
+    trimmed[key] = next[key]!;
+  }
+  return trimmed;
+}

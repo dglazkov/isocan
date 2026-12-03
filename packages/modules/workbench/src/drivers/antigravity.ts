@@ -18,6 +18,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { nanoid } from "nanoid";
+import { MODELS } from "@isocan/core/models";
 import {
   detectDevServerUrls,
   type DevServerInfo,
@@ -53,8 +54,8 @@ export class AntigravitySessionDriver implements SessionDriver {
 
   async models(): Promise<SessionModelInfo[]> {
     return [
-      { id: "gemini-3-pro", label: "Gemini 3 Pro", provider: "google", default: true },
-      { id: "gemini-3-flash", label: "Gemini 3 Flash", provider: "google" },
+      { id: MODELS.chat.id, label: "Gemini 4 Neon", provider: "google", default: true },
+      { id: MODELS.utility.id, label: "Gemini 3.8 Flash", provider: "google" },
     ];
   }
 

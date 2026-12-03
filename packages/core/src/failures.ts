@@ -88,6 +88,32 @@ export function scrubSecrets(text: string): string {
   return clean.trim();
 }
 
+/**
+ * Sanitize untrusted display text (workstation paths, hosts, status lines):
+ * strips Unicode control (`\p{Cc}`) and format/bidi/zero-width (`\p{Cf}`)
+ * characters, collapses whitespace, and slices by code points so surrogate
+ * pairs are never split (OS1 ADR 0330).
+ */
+export function cleanDisplayLine(raw: string | null | undefined, maxCodePoints = 160): string {
+  if (!raw) return "";
+  const cleaned = scrubSecrets(raw)
+    .replace(/[\p{Cc}\p{Cf}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "";
+  const limit = Math.max(1, Math.floor(maxCodePoints));
+  const points = Array.from(cleaned);
+  if (points.length <= limit) return cleaned;
+  return `${points.slice(0, Math.max(1, limit - 1)).join("")}…`;
+}
+
+const UNSAFE_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+/** Guard against prototype-pollution keys when merging untrusted property maps. */
+export function isSafeObjectKey(key: string): boolean {
+  return !UNSAFE_OBJECT_KEYS.has(key);
+}
+
 function subjectLabel(input: FailureInput): string {
   const parts = [input.provider, input.model].filter((part): part is string => Boolean(part?.trim()));
   return parts.length > 0 ? parts.join(" / ") : "Request";
@@ -149,6 +175,21 @@ export function describeFailure(input: FailureInput): PlainFailure {
         { id: "retry", label: "Retry" },
         { id: "switch-model", label: "Try another model", command: "isocan models" },
       ],
+      retryable: true,
+    };
+  }
+
+  // 2b. Corp SSO / gcert expiry (OS1 ADR 0323 D6: paused_auth)
+  if (
+    kind === "paused_auth" ||
+    code === "paused_auth" ||
+    /\bgcert\b|corp\s*sso|corpssh|sso cookie/i.test(detail)
+  ) {
+    return {
+      headline: "Corp authentication expired (paused)",
+      why: detail || "Your CorpSSO cookie or CorpSSH certificate expired, so 1P work is paused rather than failing silently.",
+      next: "Run `gcert` to refresh your credentials, then resume.",
+      actions: [{ id: "gcert", label: "Refresh corp auth", command: "gcert" }],
       retryable: true,
     };
   }

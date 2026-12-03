@@ -20,7 +20,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement as h } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { LIVE_TOKEN_ROUTE } from "@isocan/core/keys";
-import type { DialogFacts } from "@isocan/core";
+import type { ComposerFacts, DialogFacts } from "@isocan/core";
 
 /**
  * **Talk asks the home for a token per session, and keeps no key** (keys
@@ -169,5 +169,108 @@ describe("talk: a token per session from the home, never a key in the browser", 
     expect(FakeSocket.opened).toHaveLength(0);
     expect(said()).toContain("no voice session — Priya's keys pay only for Priya here");
     expect(said()).toContain("refused");
+  });
+});
+
+describe("ComposerMic: connecting and error feedback", () => {
+  async function mountComposer() {
+    const { talkWeb } = await import("../src/web.tsx");
+    const Composer = talkWeb.composer![0]!.component;
+    let active = false;
+    const takeOvers: boolean[] = [];
+    const render = async () => {
+      const facts = {
+        canvasId: "prj_acme",
+        canvas: { items: {}, threads: {}, trash: [], agents: {} },
+        selection: [],
+        groupMode: "groups",
+        theme: "light",
+        active,
+        takeOver: (on: boolean) => {
+          takeOvers.push(on);
+          active = on;
+          root.render(h(Composer, { ...facts, active }));
+        },
+        host: {
+          viewer: { id: "usr_acme", name: "Maya" },
+          commands: () => [],
+          send: async () => undefined,
+        },
+      } as unknown as ComposerFacts;
+      await act(async () => root.render(h(Composer, facts)));
+    };
+    await render();
+    await flush();
+    return { takeOvers };
+  }
+
+  it("shows a connecting bar immediately on click and lets the user cancel", async () => {
+    let resolveFetch!: (res: Response) => void;
+    vi.stubGlobal("fetch", () => new Promise<Response>((r) => { resolveFetch = r; }));
+    const { takeOvers } = await mountComposer();
+
+    const btn = container.querySelector<HTMLButtonElement>("button.talk-composer-mic")!;
+    expect(btn).not.toBeNull();
+    await act(async () => btn.click());
+    await flush();
+
+    expect(takeOvers.at(-1)).toBe(true);
+    expect(container.querySelector(".talk-bar-status")?.textContent).toContain("Connecting to voice");
+
+    const cancel = container.querySelector<HTMLButtonElement>(".talk-bar-stop")!;
+    await act(async () => cancel.click());
+    await flush();
+
+    expect(takeOvers.at(-1)).toBe(false);
+    expect(container.querySelector("button.talk-composer-mic")).not.toBeNull();
+    // Late response after cancel opens nothing.
+    resolveFetch(answer());
+    await flush();
+    expect(FakeSocket.opened).toHaveLength(0);
+  });
+
+  it("surfaces token refusal errors in the composer row with Retry, Settings, and Dismiss", async () => {
+    answer = () =>
+      new Response(
+        JSON.stringify({
+          code: "voice-unavailable",
+          error: "this home has no Gemini key — voice can't start here",
+        }),
+        { status: 503 },
+      );
+    const { takeOvers } = await mountComposer();
+
+    const btn = container.querySelector<HTMLButtonElement>("button.talk-composer-mic")!;
+    await act(async () => btn.click());
+    await flush();
+
+    expect(takeOvers.at(-1)).toBe(true);
+    const alert = container.querySelector<HTMLElement>('.talk-bar-error[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert!.textContent).toContain("this home has no Gemini key");
+
+    const dismiss = container.querySelector<HTMLButtonElement>(".talk-bar-dismiss")!;
+    await act(async () => dismiss.click());
+    await flush();
+
+    expect(takeOvers.at(-1)).toBe(false);
+    expect(container.querySelector("button.talk-composer-mic")).not.toBeNull();
+  });
+
+  it("surfaces a non-1000 provider socket close instead of silently snapping back to idle", async () => {
+    const { takeOvers } = await mountComposer();
+
+    const btn = container.querySelector<HTMLButtonElement>("button.talk-composer-mic")!;
+    await act(async () => btn.click());
+    await flush();
+    expect(FakeSocket.opened).toHaveLength(1);
+
+    await act(async () => FakeSocket.opened[0]!.onclose!({ code: 1008, reason: "model not found" }));
+    await flush();
+
+    expect(takeOvers.at(-1)).toBe(true);
+    const alert = container.querySelector<HTMLElement>('.talk-bar-error[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert!.textContent).toContain("provider closed: 1008 — model not found");
   });
 });
