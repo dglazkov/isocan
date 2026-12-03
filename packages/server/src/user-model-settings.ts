@@ -51,6 +51,10 @@ import type { Workstation } from "./workstation.ts";
  *   blocking tool execution.
  */
 
+/**
+ * One file under the home's data dir holds every account's mirror, keyed by
+ * account id; exported so the tests can corrupt it on purpose.
+ */
 export const USER_MODEL_SETTINGS_FILE_NAME = "user-model-settings.json";
 
 const CACHE_HIT_TTL_MS = 30_000;
@@ -77,7 +81,7 @@ export class UserModelSettingsConflictError extends Error {
   }
 }
 
-export interface UserModelSettingsStoreOptions {
+interface UserModelSettingsStoreOptions {
   dataDir: string;
   now?: () => number;
   log?: (line: string) => void;
@@ -193,6 +197,11 @@ interface UserModelSettingsRouteScope {
   claimsOf: (badgeId: string) => Promise<ActorClaim[]>;
 }
 
+/**
+ * The signed-in caller's `GET`/`PUT` on `USER_MODEL_SETTINGS_ROUTE`: 401
+ * without an identity, 503 when storage is missing or fails (never a false
+ * "absent"), 409 when a `createOnly` seed loses the race.
+ */
 export function registerUserModelSettingsRoutes(
   app: FastifyInstance,
   scope: UserModelSettingsRouteScope,

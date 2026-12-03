@@ -28,20 +28,26 @@
  *   the safe rect.
  */
 
-export const MIN_SAFE_WIDTH = 240;
-export const MIN_SAFE_HEIGHT = 180;
+const MIN_SAFE_WIDTH = 240;
+const MIN_SAFE_HEIGHT = 180;
+/** How many canvases' saved viewports `updateViewportHistory` keeps before evicting the oldest. */
 export const MAX_SAVED_VIEWPORTS = 100;
 
-export interface SafeInsets {
+interface SafeInsets {
   readonly top: number;
   readonly right: number;
   readonly bottom: number;
   readonly left: number;
 }
 
+/**
+ * No overlay subtraction: what `computeSafeInsets` answers when nothing is
+ * open, and falls back to when the open chrome would leave less than the
+ * minimum safe box.
+ */
 export const ZERO_SAFE_INSETS: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-export interface OverlayInset {
+interface OverlayInset {
   readonly edge: "top" | "right" | "bottom" | "left";
   readonly size: number;
   readonly padding?: number;
@@ -49,33 +55,33 @@ export interface OverlayInset {
   readonly floating?: boolean;
 }
 
-export interface ScreenSize {
+interface ScreenSize {
   readonly width: number;
   readonly height: number;
 }
 
-export interface ScreenRect {
+interface ScreenRect {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
 }
 
-export interface WorldBox {
+interface WorldBox {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
 }
 
-export interface SavedViewport {
+interface SavedViewport {
   readonly tx: number;
   readonly ty: number;
   readonly scale: number;
   readonly updatedAt: number;
 }
 
-export type ViewportHistoryMap = Readonly<Record<string, SavedViewport>>;
+type ViewportHistoryMap = Readonly<Record<string, SavedViewport>>;
 
 function sumEdgeInsets(overlays: readonly OverlayInset[]): SafeInsets {
   let top = 0;
@@ -127,7 +133,7 @@ export function safeScreenRect(view: ScreenSize, insets: SafeInsets = ZERO_SAFE_
 }
 
 /** Clamp a saved viewport's scale to `[minScale, maxScale]`, guarding non-finite values. */
-export function clampSavedViewport(
+function clampSavedViewport(
   saved: SavedViewport,
   minScale = 0.05,
   maxScale = 8,
@@ -163,7 +169,7 @@ export function viewportIntersectsAnyBox(
 }
 
 /** Fit a list of world boxes into a safe screen rect with padding and a max zoom cap. */
-export function fitBoxesInSafeRect(
+function fitBoxesInSafeRect(
   boxes: readonly WorldBox[],
   rect: ScreenRect,
   opts: { padding?: number; minScale?: number; maxScale?: number; maxFitScale?: number } = {},
