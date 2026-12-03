@@ -20,7 +20,7 @@ import { existsSync, openSync } from "node:fs";
 import path from "node:path";
 import { packageBin, packageRoot } from "@isocan/core/packageroot";
 import { Agent, Dispatcher, EnvHttpProxyAgent, Pool, fetch as undiciFetch, setGlobalDispatcher } from "undici";
-import { isLoopbackBase } from "@isocan/core";
+import { isLoopbackBase, runWithRetryMark } from "@isocan/core";
 import type { BadgeStore, SourceRequestContext } from "@isocan/core";
 import { fileBadgeStore, gatewayBaseFor, homeAuthFor, paths, plausibleSha, upgradeVerdict } from "@isocan/server";
 import { authHeaderFetch } from "./auth-helper.ts";
@@ -255,10 +255,15 @@ function boundedFetch(base: string): typeof fetch {
     for (let attempt = 0; ; attempt++) {
       init?.signal?.throwIfAborted();
       try {
-        return (await undiciFetch(input as Parameters<typeof undiciFetch>[0], {
-          ...(init as Parameters<typeof undiciFetch>[1]),
-          dispatcher: connectBounded,
-        })) as unknown as Response;
+        const retriesLeft = Date.now() - started < CONNECT_BUDGET_MS ? 1 : 0;
+        return (await runWithRetryMark(
+          { attempt, retriesLeft, signal: init?.signal },
+          () =>
+            undiciFetch(input as Parameters<typeof undiciFetch>[0], {
+              ...(init as Parameters<typeof undiciFetch>[1]),
+              dispatcher: connectBounded,
+            }),
+        )) as unknown as Response;
       } catch (err) {
         const spent = Date.now() - started;
         if (!neverLeftThisMachine(err) || spent >= CONNECT_BUDGET_MS) {

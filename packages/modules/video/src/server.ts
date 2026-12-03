@@ -31,11 +31,14 @@ import { CREDENTIAL_REF_PROP } from "@isocan/core/keys";
 import { bareModelId, MODELS, modelFor } from "@isocan/core/models";
 import {
   isOmniVideoModel,
+  parseVideoVersionedRef,
   validateVideoAspectRatio,
   validateVideoDuration,
   validateVideoPrompt,
   VIDEO_JOB_KIND,
+  VIDEO_MAX_INPUTS,
   VIDEO_PROPS,
+  VIDEO_SYNC_WAIT_MAX_MS,
   videoFilename,
   type VideoAspectRatio,
   type VideoDuration,
@@ -531,25 +534,78 @@ async function generateVideo(req: ModuleRequest, host: ServerHost): Promise<Modu
 
   let sourceBlobHash: string | undefined;
   let sourceMimeType: string | undefined;
-  if (fromItemId) {
-    const snapshot = await host.canvas(canvasId);
-    const source = snapshot.canvas.items[fromItemId];
-    if (!source) {
+  const resolvedInputs: string[] = [];
+  if (fromItemId || (Array.isArray(body.inputs) && body.inputs.length > 0)) {
+    if (Array.isArray(body.inputs) && body.inputs.length > VIDEO_MAX_INPUTS) {
       return {
-        status: 404,
-        body: { error: `source item not found on ${canvasId}: ${fromItemId}`, code: VIDEO_BAD_REQUEST },
+        status: 400,
+        body: { error: `\`inputs\` accepts at most ${VIDEO_MAX_INPUTS} item references`, code: VIDEO_BAD_REQUEST },
       };
     }
-    const ver = source.versions.find((v) => v.id === source.currentVersionId) ?? source.versions.at(-1);
-    if (ver) {
-      sourceBlobHash = ver.blobHash;
-      sourceMimeType = ver.mimeType;
+    const snapshot = await host.canvas(canvasId);
+    if (fromItemId) {
+      const parsedFrom = parseVideoVersionedRef(fromItemId);
+      const source = snapshot.canvas.items[parsedFrom.itemId];
+      if (!source) {
+        return {
+          status: 404,
+          body: { error: `source item not found on ${canvasId}: ${parsedFrom.itemId}`, code: VIDEO_BAD_REQUEST },
+        };
+      }
+      const ver =
+        parsedFrom.versionNumber !== undefined
+          ? source.versions[parsedFrom.versionNumber - 1]
+          : source.versions.find((v) => v.id === source.currentVersionId) ?? source.versions.at(-1);
+      if (parsedFrom.versionNumber !== undefined && !ver) {
+        return {
+          status: 400,
+          body: { error: `source item ${fromItemId} has no matching version on ${canvasId}`, code: VIDEO_BAD_REQUEST },
+        };
+      }
+      if (ver) {
+        sourceBlobHash = ver.blobHash;
+        sourceMimeType = ver.mimeType;
+      }
+    }
+    if (Array.isArray(body.inputs)) {
+      for (const rawRef of body.inputs) {
+        if (typeof rawRef !== "string" || !rawRef.trim()) {
+          return {
+            status: 400,
+            body: { error: "each entry in `inputs` must be a non-empty item reference", code: VIDEO_BAD_REQUEST },
+          };
+        }
+        const parsed = parseVideoVersionedRef(rawRef);
+        const refItem = snapshot.canvas.items[parsed.itemId];
+        if (!refItem) {
+          return {
+            status: 404,
+            body: { error: `input item not found on ${canvasId}: ${parsed.itemId}`, code: VIDEO_BAD_REQUEST },
+          };
+        }
+        const ver =
+          parsed.versionNumber !== undefined
+            ? refItem.versions[parsed.versionNumber - 1]
+            : refItem.versions.find((v) => v.id === refItem.currentVersionId) ?? refItem.versions.at(-1);
+        if (!ver) {
+          return {
+            status: 400,
+            body: { error: `input item ${rawRef} has no matching version on ${canvasId}`, code: VIDEO_BAD_REQUEST },
+          };
+        }
+        if (!sourceBlobHash) {
+          sourceBlobHash = ver.blobHash;
+          sourceMimeType = ver.mimeType;
+        }
+        resolvedInputs.push(parsed.versionNumber !== undefined ? `${refItem.id}@v${parsed.versionNumber}` : refItem.id);
+      }
     }
   }
 
+  const normalizedFromItem = fromItemId ? parseVideoVersionedRef(fromItemId).itemId : undefined;
   const storedRequest: StoredVideoJobRequest = {
     prompt,
-    ...(fromItemId ? { fromItem: fromItemId } : {}),
+    ...(normalizedFromItem ? { fromItem: normalizedFromItem } : {}),
     ...(sourceBlobHash ? { sourceBlobHash } : {}),
     ...(sourceMimeType ? { sourceMimeType } : {}),
     ...(durationCheck.ok && durationCheck.durationSeconds !== undefined ? { durationSeconds: durationCheck.durationSeconds } : {}),
@@ -559,10 +615,13 @@ async function generateVideo(req: ModuleRequest, host: ServerHost): Promise<Modu
 
   const title = prompt.length > 64 ? `${prompt.slice(0, 61)}…` : prompt;
   const placeholderText = `# Generating video\n\nPrompt: ${prompt}\nModel: ${model}\n`;
+  const primaryDerived = normalizedFromItem ?? (resolvedInputs[0] ? parseVideoVersionedRef(resolvedInputs[0]).itemId : undefined);
   const properties: Record<string, string> = {
     [VIDEO_PROPS.prompt]: prompt,
     [CREDENTIAL_REF_PROP]: resolved.credentialRef,
-    ...(fromItemId ? { [VIDEO_PROPS.sourceItem]: fromItemId, "derived-from": fromItemId } : {}),
+    ...(normalizedFromItem ? { [VIDEO_PROPS.sourceItem]: normalizedFromItem } : {}),
+    ...(primaryDerived ? { "derived-from": primaryDerived } : {}),
+    ...(resolvedInputs.length > 0 ? { [VIDEO_PROPS.inputs]: resolvedInputs.join(",") } : {}),
   };
 
   const job = await host.startJob({
@@ -585,11 +644,38 @@ async function generateVideo(req: ModuleRequest, host: ServerHost): Promise<Modu
     },
   });
 
+  // Optional bounded sync-wait race for fast renders (OS1 ADR 0335 `MCP_VIDEO_SYNC_WAIT_MS`).
+  const syncWaitMs =
+    typeof body.syncWaitMs === "number" && Number.isFinite(body.syncWaitMs) && body.syncWaitMs > 0
+      ? Math.min(VIDEO_SYNC_WAIT_MAX_MS, Math.floor(body.syncWaitMs))
+      : 0;
+  if (syncWaitMs > 0) {
+    const deadline = Date.now() + syncWaitMs;
+    while (Date.now() < deadline) {
+      const snap = await host.canvas(canvasId).catch(() => null);
+      const state = snap?.canvas.items[job.itemId]?.properties?.["job.state"];
+      if (state === "done" || state === "failed" || state === "abandoned") {
+        return {
+          status: 200,
+          body: {
+            job: { ...job, state },
+            itemId: job.itemId,
+            pending: false,
+            status: state,
+          } satisfies VideoGenerateResponse,
+        };
+      }
+      await new Promise((r) => setTimeout(r, Math.min(100, Math.max(10, deadline - Date.now()))));
+    }
+  }
+
   return {
     status: 202,
     body: {
       job,
       itemId: job.itemId,
+      pending: true,
+      status: "generating",
     } satisfies VideoGenerateResponse,
   };
 }

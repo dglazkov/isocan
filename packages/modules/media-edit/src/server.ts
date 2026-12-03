@@ -33,12 +33,18 @@ import {
 } from "@isocan/core";
 import {
   CLIP_PROPS,
+  KEYFRAME_EXTRACT_TIMEOUT_MS,
+  MAX_KEYFRAME_COUNT,
+  MAX_KEYFRAME_GRID_PX,
+  MAX_KEYFRAME_JPEG_BYTES,
   type ClipFramesRequest,
   type ClipFramesResponse,
+  type ClipKeyframesRequest,
   type ClipMuxRequest,
   type ClipOutputResponse,
   type ClipStitchRequest,
   type ClipTrimRequest,
+  type VideoKeyframeGridResult,
 } from "./core.ts";
 
 /**
@@ -485,6 +491,142 @@ async function handleFrames(req: ModuleRequest, host: ServerHost): Promise<Modul
   };
 }
 
+/**
+ * Extract up to {@link MAX_KEYFRAME_COUNT} evenly sampled frames tiled into one
+ * bounded JPEG contact sheet (`<=1024px`, `<=150KB`, `<=10s`), returning a
+ * typed `ok: false` result instead of throwing when FFmpeg or decoding fails
+ * (OS1 `db96178a` / ADR 0335).
+ */
+export async function extractVideoKeyframeGrid(
+  bytes: Uint8Array,
+  options: {
+    runFfmpeg?: RunFfmpeg | undefined;
+    mimeType?: string | undefined;
+    frameCount?: number | undefined;
+    maxDimensionPx?: number | undefined;
+    maxBytes?: number | undefined;
+    timeoutMs?: number | undefined;
+  } = {},
+): Promise<VideoKeyframeGridResult> {
+  if (!bytes || bytes.byteLength === 0) {
+    return { ok: false, reason: "failed", detail: "empty video payload" };
+  }
+  const runFfmpeg = options.runFfmpeg ?? defaultRunFfmpeg;
+  const frameCount = Math.max(1, Math.min(MAX_KEYFRAME_COUNT, Math.floor(options.frameCount ?? MAX_KEYFRAME_COUNT)));
+  const maxDim = Math.max(128, Math.min(MAX_KEYFRAME_GRID_PX, Math.floor(options.maxDimensionPx ?? MAX_KEYFRAME_GRID_PX)));
+  const maxBytes = Math.max(1024, Math.min(MAX_KEYFRAME_JPEG_BYTES, Math.floor(options.maxBytes ?? MAX_KEYFRAME_JPEG_BYTES)));
+  const timeoutMs = Math.max(50, Math.min(KEYFRAME_EXTRACT_TIMEOUT_MS, Math.floor(options.timeoutMs ?? KEYFRAME_EXTRACT_TIMEOUT_MS)));
+
+  const cols = frameCount <= 2 ? frameCount : 3;
+  const rows = Math.ceil(frameCount / cols);
+  const cellW = Math.max(64, Math.floor(maxDim / cols));
+  const ext = extForMime(options.mimeType ?? "video/mp4", "mp4");
+  const args = [
+    "-i",
+    `in.${ext}`,
+    "-vf",
+    `fps=1,scale='min(${cellW},iw)':-2,tile=${cols}x${rows}`,
+    "-frames:v",
+    "1",
+    "-q:v",
+    "4",
+    "grid.jpg",
+  ];
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const out = await Promise.race([
+      runFfmpeg(args, [{ name: `in.${ext}`, bytes }]),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("__KEYFRAME_TIMEOUT__")), timeoutMs);
+      }),
+    ]);
+    const jpeg = asSingleBytes(out);
+    if (jpeg.byteLength === 0) {
+      return { ok: false, reason: "failed", detail: "ffmpeg produced an empty keyframe grid" };
+    }
+    if (jpeg.byteLength > maxBytes) {
+      return {
+        ok: false,
+        reason: "too_large",
+        detail: `keyframe grid (${jpeg.byteLength} B) exceeded ${maxBytes} B budget`,
+      };
+    }
+    return { ok: true, jpeg, mimeType: "image/jpeg", frameCount, byteLength: jpeg.byteLength };
+  } catch (err) {
+    const code = (err as { code?: unknown } | null)?.code;
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg === "__KEYFRAME_TIMEOUT__") {
+      return { ok: false, reason: "timeout", detail: `keyframe extraction timed out after ${timeoutMs} ms` };
+    }
+    if (code === "ENOENT" || /\bENOENT\b|not found/i.test(msg)) {
+      return { ok: false, reason: "not_available", detail: "ffmpeg binary is not available on this host" };
+    }
+    return { ok: false, reason: "failed", detail: msg.slice(0, 200) };
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+function checkKeyframes(ask: { body: unknown }): ModuleResponse | null {
+  const b = (ask.body ?? {}) as Partial<ClipKeyframesRequest>;
+  if (typeof b.canvasId !== "string" || !b.canvasId.trim()) {
+    return { status: 400, body: { error: "keyframes requires non-empty `canvasId`", code: MEDIA_EDIT_BAD_REQUEST } };
+  }
+  if (typeof b.itemId !== "string" || !b.itemId.trim()) {
+    return { status: 400, body: { error: "keyframes requires non-empty `itemId`", code: MEDIA_EDIT_BAD_REQUEST } };
+  }
+  if (b.frameCount !== undefined && (typeof b.frameCount !== "number" || !Number.isFinite(b.frameCount) || b.frameCount < 1)) {
+    return { status: 400, body: { error: "when supplied, `frameCount` must be a positive number", code: MEDIA_EDIT_BAD_REQUEST } };
+  }
+  return null;
+}
+
+async function handleKeyframes(req: ModuleRequest, host: ServerHost): Promise<ModuleResponse> {
+  const b = req.body as ClipKeyframesRequest;
+  const snapshot = await host.canvas(b.canvasId.trim());
+  const source = snapshot.canvas.items[b.itemId.trim()];
+  if (!source) {
+    return { status: 404, body: { error: `item not found: ${b.itemId}`, code: MEDIA_EDIT_BAD_REQUEST } };
+  }
+  const version = currentVersionOf(source);
+  if (!version) {
+    return { status: 400, body: { error: `item ${source.id} has no version`, code: MEDIA_EDIT_BAD_REQUEST } };
+  }
+  const bytes = await host.readBlob(b.canvasId.trim(), version.blobHash);
+  if (!bytes) {
+    return { status: 404, body: { error: `blob missing for item ${source.id}`, code: MEDIA_EDIT_BAD_REQUEST } };
+  }
+  const grid = await extractVideoKeyframeGrid(bytes, {
+    runFfmpeg: ffmpegOf(host),
+    mimeType: version.mimeType,
+    frameCount: b.frameCount,
+  });
+  if (!grid.ok) {
+    return {
+      status: 200,
+      body: {
+        ok: false,
+        itemId: source.id,
+        reason: grid.reason,
+        detail: grid.detail,
+      },
+    };
+  }
+  const dataBase64 = Buffer.from(grid.jpeg.buffer, grid.jpeg.byteOffset, grid.jpeg.byteLength).toString("base64");
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      itemId: source.id,
+      mimeType: grid.mimeType,
+      frameCount: grid.frameCount,
+      byteLength: grid.byteLength,
+      dataBase64,
+    },
+  };
+}
+
 export const mediaEditServer: ServerModule = {
   name: "@isocan/media-edit",
   routes: [
@@ -519,6 +661,14 @@ export const mediaEditServer: ServerModule = {
       bodyLimit: 16 * 1024,
       check: checkFrames,
       handler: handleFrames,
+    },
+    {
+      method: "POST",
+      path: "keyframes",
+      spend: "none",
+      bodyLimit: 16 * 1024,
+      check: checkKeyframes,
+      handler: handleKeyframes,
     },
   ],
 };

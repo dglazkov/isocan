@@ -44,8 +44,12 @@ import { modelFor } from "./models.ts";
 
 /** Where Jev answers for a caller holding its own key — the CLI and the measurement scripts; the web never calls it (the home does). */
 export const JEV_URL = "https://api.typesafe.ai/v1/systemone";
+/** Google's GA Gemini Decisions API endpoint replacing TypeSafe Jev (OS1 ADR 0342). */
+export const GEMINI_DECISIONS_URL = "https://generativelanguage.googleapis.com/v1beta/decisions";
 /** The vendor's moving alias, named in every request so an upgrade needs no deploy; the versioned model that answered comes back as `by`. The manifest's `judge` row (`models.ts`). */
 export const JEV_MODEL = modelFor("judge").id;
+/** Default Gemini Decisions checkpoint from the manifest's `decisions` row (OS1 ADR 0342). */
+export const GEMINI_DECISIONS_MODEL = modelFor("decisions").id;
 /** $ per input token — $0.042 per million, output billed at zero (judge phase 0). */
 export const JEV_INPUT_PRICE = 0.042 / 1_000_000;
 
@@ -83,10 +87,10 @@ export interface Answered {
   by: string;
 }
 
-/** The seam every surface asks through — Jev with a key, the home, or the seeded stub — so a composer never knows which answered. */
+/** The seam every surface asks through — Jev with a key, Gemini Decisions, the home, or the seeded stub — so a composer never knows which answered. */
 export interface Answerer {
   /** The agent answers through `wire questions` / `wire answer`, not through this interface. */
-  name: "jev" | "stub" | "home" | "local";
+  name: "jev" | "gemini-decisions" | "stub" | "home" | "local";
   answer(request: JevRequest): Promise<Answered>;
 }
 
@@ -313,6 +317,105 @@ export function jevAnswerer(opts: JevOptions): Answerer {
         }
         const response = readResponse(request, body, "Jev");
         return { response, ms, by: response.model ?? JEV_MODEL };
+      }
+    },
+  };
+}
+
+// ---------- Gemini Decisions API (OS1 ADR 0342)
+
+/** Content block accepted in Gemini Decisions `input` (text or inline base64 image). */
+export type GeminiDecisionInputBlock =
+  | { type: "text"; text: string }
+  | { type: "image"; mime_type: string; data: string };
+
+/** Build the `POST /v1beta/decisions` request payload from a {@link JevRequest} (OS1 ADR 0342). */
+export function buildGeminiDecisionsBody(request: JevRequest): {
+  model: string;
+  input: string | readonly GeminiDecisionInputBlock[];
+  questions: Record<string, JevQuestion>;
+} {
+  const model = request.model && request.model.startsWith("gemini-decision-") ? request.model : GEMINI_DECISIONS_MODEL;
+  const input =
+    typeof request.state === "string"
+      ? request.state
+      : Array.isArray(request.state) && request.state.every((b) => b && typeof b === "object" && ("type" in b))
+        ? (request.state as readonly GeminiDecisionInputBlock[])
+        : JSON.stringify(request.state);
+  return { model, input, questions: request.questions };
+}
+
+/** Normalize Gemini Decisions usage fields (`total_input_tokens` / `total_output_tokens`) into {@link JevResponse}. */
+export function normalizeGeminiDecisionsResponse(body: unknown): unknown {
+  if (!body || typeof body !== "object") return body;
+  const obj = body as Record<string, unknown>;
+  const rawUsage = obj.usage as Record<string, unknown> | undefined;
+  if (!rawUsage || typeof rawUsage !== "object") return body;
+  const inputTokens =
+    typeof rawUsage.input_tokens === "number"
+      ? rawUsage.input_tokens
+      : typeof rawUsage.total_input_tokens === "number"
+        ? rawUsage.total_input_tokens
+        : 0;
+  const outputTokens =
+    typeof rawUsage.output_tokens === "number"
+      ? rawUsage.output_tokens
+      : typeof rawUsage.total_output_tokens === "number"
+        ? rawUsage.total_output_tokens
+        : 0;
+  return {
+    ...obj,
+    usage: { input_tokens: inputTokens, output_tokens: outputTokens },
+  };
+}
+
+/**
+ * **Gemini Decisions API, over HTTP** (OS1 ADR 0342).
+ *
+ * Calls `POST https://generativelanguage.googleapis.com/v1beta/decisions`
+ * with `x-goog-api-key`, answering the exact same `noul`, `choice`, and
+ * `score` question types as Jev using the existing Gemini key.
+ */
+export function geminiDecisionsAnswerer(opts: JevOptions & { url?: string }): Answerer {
+  const key = opts.key?.trim();
+  if (!key) {
+    throw new Error("the Gemini Decisions answerer needs GEMINI_API_KEY in the environment (or `isocan keys set gemini`)");
+  }
+  const url = opts.url ?? GEMINI_DECISIONS_URL;
+  const doFetch = opts.fetch ?? fetch;
+  const backoff = opts.backoff ?? [500, 1000, 2000];
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const now = opts.now ?? (() => Date.now());
+  return {
+    name: "gemini-decisions",
+    async answer(request) {
+      const payload = buildGeminiDecisionsBody(request);
+      for (let attempt = 0; ; attempt++) {
+        const t0 = now();
+        const res = await doFetch(url, {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-goog-api-key": key },
+          body: JSON.stringify(payload),
+        });
+        const ms = now() - t0;
+        if ((res.status === 429 || res.status === 503) && attempt < backoff.length) {
+          await sleep(backoff[attempt]!);
+          continue;
+        }
+        let body: unknown;
+        try {
+          body = await res.json();
+        } catch {
+          body = null;
+        }
+        if (!res.ok) {
+          const err = (body as { error?: { message?: string; code?: string } } | null)?.error;
+          const msg = err?.message ?? err?.code;
+          throw new Error(`Gemini Decisions answered ${res.status}${msg ? `: ${msg}` : ""}`);
+        }
+        const normalized = normalizeGeminiDecisionsResponse(body);
+        const response = readResponse(request, normalized, "Gemini Decisions");
+        return { response, ms, by: response.model ?? payload.model };
       }
     },
   };

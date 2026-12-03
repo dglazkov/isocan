@@ -15,6 +15,7 @@
  */
 
 import { markdownResource, markdownTargetOffCanvas, itemPath } from "@isocan/core";
+import { isAgentAuthoredItem } from "@isocan/core/careful";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { blobUrl } from "./api.ts";
 import { Link, useLocation } from "react-router-dom";
@@ -74,14 +75,30 @@ interface Resolver {
   resolve: (url: string) => ReturnType<typeof markdownResource> | null;
   canvasId: string | null;
   prefix: string;
+  careful: boolean;
 }
-const ResolveIn = createContext<Resolver>({ resolve: () => null, canvasId: null, prefix: "" });
+const ResolveIn = createContext<Resolver>({ resolve: () => null, canvasId: null, prefix: "", careful: false });
 
 function MarkdownImage({ node: _node, ...props }: ComponentProps<"img"> & ExtraProps) {
-  const { resolve, canvasId } = useContext(ResolveIn);
+  const { resolve, canvasId, careful } = useContext(ResolveIn);
   if (!props.src || props.src.startsWith("data:")) return <img {...props} />;
   const resource = resolve(props.src);
-  if (!resource || resource.kind === "external") return <img {...props} />;
+  if (!resource || resource.kind === "external") {
+    if (careful && /^https?:\/\//i.test(props.src)) {
+      return (
+        <a
+          href={props.src}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="markdown-external-image-link"
+          title="External image suppressed in careful mode — click to open"
+        >
+          {props.alt ? `[Image: ${props.alt}]` : `[External image: ${props.src}]`}
+        </a>
+      );
+    }
+    return <img {...props} />;
+  }
   if (resource.kind === "item" && resource.mimeType.startsWith("image/") && canvasId) return <img {...props} src={blobUrl(canvasId, resource.blobHash)} />;
   return <img alt={props.alt} title={`Image unavailable on this canvas: ${props.src}`} className="markdown-resource-missing" />;
 }
@@ -128,6 +145,7 @@ export default function MarkdownBody({
   rehypePlugins,
   attention,
   plain = false,
+  careful,
 }: {
   children: string;
   attention?: AttentionDocument | undefined;
@@ -136,6 +154,7 @@ export default function MarkdownBody({
    * prose rather than authored as markdown. `ItemView` explains the rule. */
   breaks?: boolean | undefined;
   rehypePlugins?: PluggableList | undefined;
+  careful?: boolean | undefined;
 }) {
   /**
    * **Subscribed to the canvas only once a link here needs it** (26 Sep 2026).
@@ -185,8 +204,15 @@ export default function MarkdownBody({
     };
     walk(tree);
   }, [prefix]);
+  const carefulMode =
+    careful ??
+    (attention
+      ? isAgentAuthoredItem(
+          (subscribed ?? useCanvasStore.getState().canvas)?.items[attention.itemId],
+        )
+      : false);
   const content = plain ? <span style={{ whiteSpace: "pre-wrap" }}>{children}</span> : (
-    <ResolveIn.Provider value={{ resolve, canvasId, prefix }}>
+    <ResolveIn.Provider value={{ resolve, canvasId, prefix, careful: carefulMode }}>
       <ReactMarkdown
         remarkPlugins={breaks ? BREAKS_PLUGINS : PLUGINS}
         urlTransform={safeUrlTransform}

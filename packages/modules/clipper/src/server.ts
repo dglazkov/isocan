@@ -23,6 +23,7 @@ import {
   type ServerHost,
   type ServerModule,
 } from "@isocan/core";
+import { injectCarefulCspMeta } from "@isocan/core/careful";
 import {
   CLIPPER_MAX_PAYLOAD_BYTES,
   CLIPPER_PROPS,
@@ -71,7 +72,7 @@ async function handleCapture(req: ModuleRequest, host: ServerHost): Promise<Modu
   } else if (clip.kind === "site" && clip.html) {
     mimeType = "text/html";
     filename = "clip.html";
-    bytes = new TextEncoder().encode(clip.html);
+    bytes = new TextEncoder().encode(injectCarefulCspMeta(clip.html));
   } else {
     mimeType = "text/markdown";
     filename = "clip.md";

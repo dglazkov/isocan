@@ -73,12 +73,15 @@ function MarkdownView({
   rehypePlugins,
   attention,
   plain = false,
+  careful,
 }: {
   children: string;
   attention?: AttentionDocument | undefined;
   plain?: boolean | undefined;
   breaks?: boolean | undefined;
   rehypePlugins?: PluggableList | undefined;
+  /** Suppress passive external `<img>` fetches (renders click-to-open links instead; OS1 ADR 0336 D5). */
+  careful?: boolean | undefined;
 }) {
   return (
     <Suspense
@@ -92,7 +95,13 @@ function MarkdownView({
         </div>
       }
     >
-      <MarkdownBody attention={attention} plain={plain} breaks={breaks} {...(rehypePlugins ? { rehypePlugins } : {})}>
+      <MarkdownBody
+        attention={attention}
+        plain={plain}
+        breaks={breaks}
+        {...(careful !== undefined ? { careful } : {})}
+        {...(rehypePlugins ? { rehypePlugins } : {})}
+      >
         {children}
       </MarkdownBody>
     </Suspense>

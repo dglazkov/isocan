@@ -83,7 +83,7 @@ export type GroupAction =
   | { kind: "reparent"; itemIds: string[]; containerId: string | null; place?: boolean; cell?: GroupCell; groupPlacement?: GroupPlacementPolicy; expected?: GroupExpectation[] }
   | { kind: "insert"; item: Extract<Operation, { type: "item.add" }> }
   | { kind: "content"; operation: GroupContentOperation }
-  | { kind: "remove"; itemIds: string[]; toRoot?: boolean }
+  | { kind: "remove"; itemIds: string[]; toRoot?: boolean; placeOutside?: boolean }
   | { kind: "ungroup"; itemIds: string[] }
   | { kind: "transform"; itemIds: string[]; by: { x: number; y: number }; expected: GroupExpectation[]; containerId?: string | null; cell?: GroupCell; groupPlacement?: GroupPlacementPolicy }
   | { kind: "transform"; moves: Array<{ itemId: string; x: number; y: number }>; expected: GroupExpectation[]; containerId?: string | null; cell?: GroupCell; groupPlacement?: GroupPlacementPolicy }

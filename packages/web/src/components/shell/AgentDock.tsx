@@ -17,6 +17,7 @@
 import "./AgentDock.css";
 import { useMemo, useState, type CSSProperties } from "react";
 import { roster, type Actor } from "@isocan/core";
+import { describeGcertStatus, type GcertStatusInput } from "@isocan/core/failures";
 
 /** Row shape returned by `@isocan/core`'s `roster()`. */
 export type AgentDockRow = ReturnType<typeof roster>[number];
@@ -58,6 +59,10 @@ export interface AgentDockProps {
   onSelectNotification?: (id: string) => void;
   /** Called when an agent row is activated (e.g. follow/focus). */
   onSelectAgent?: (actorId: string) => void;
+  /** Optional corp-auth (`gcert`) health for `<2h` warnings & offline recovery popover (OS1 `fa11a206`). */
+  gcertStatus?: GcertStatusInput;
+  /** Callback triggered by "Check connection" inside the recovery popover. */
+  onCheckConnection?: () => void;
 }
 
 /**
@@ -75,12 +80,19 @@ export function AgentDock({
   notifications = [],
   onSelectNotification,
   onSelectAgent,
+  gcertStatus,
+  onCheckConnection,
 }: AgentDockProps) {
   const [storedPromptDock] = usePromptDockPreference();
   const promptDock = promptDockOverride ?? storedPromptDock;
   const dockSide = agentDockSideFor(promptDock);
 
   const [openSection, setOpenSection] = useState<AgentDockSection>(initialSection);
+  const [authRecoveryOpen, setAuthRecoveryOpen] = useState(false);
+  const authHealth = useMemo(
+    () => (gcertStatus ? describeGcertStatus(gcertStatus) : null),
+    [gcertStatus],
+  );
   const record = useCanvasStore((s) => s.record);
   const canvas = useCanvasStore((s) => s.canvas);
   const sessions = useCanvasStore((s) => s.sessions);
@@ -154,6 +166,34 @@ export function AgentDock({
           )}
         </div>
       </header>
+
+      {authHealth && authHealth.level !== "ok" && (
+        <div className="shell-agent-dock-section" aria-label="Corp authentication status">
+          <button
+            type="button"
+            className="shell-agent-dock-trigger shell-auth-pill"
+            data-level={authHealth.level}
+            aria-expanded={authRecoveryOpen}
+            onClick={() => setAuthRecoveryOpen((prev) => !prev)}
+          >
+            <span>{authHealth.headline}</span>
+            <span aria-hidden="true">{authRecoveryOpen ? "▾" : "▸"}</span>
+          </button>
+          {authRecoveryOpen && (
+            <div className="shell-agent-dock-body shell-auth-popover" role="dialog" aria-label="Corp authentication recovery">
+              <p className="shell-auth-detail">{authHealth.detail}</p>
+              <div className="shell-auth-cmd-row">
+                <code>{authHealth.command}</code>
+                {onCheckConnection && (
+                  <button type="button" className="btn primary" onClick={onCheckConnection}>
+                    Check connection
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       <section className="shell-agent-dock-section" aria-label="Notifications">
         <button

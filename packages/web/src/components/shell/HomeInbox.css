@@ -43,6 +43,33 @@
   flex-direction: column;
 }
 
+.shell-home-inbox-list[data-scrollable="true"] {
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+.shell-home-inbox-footer {
+  display: flex;
+  justify-content: flex-start;
+  padding: var(--pill-inset) var(--edge);
+  border-top: 1px solid var(--line-soft);
+  background: var(--chip);
+}
+
+.shell-home-inbox-more {
+  border: none;
+  background: transparent;
+  color: var(--accent-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 0;
+}
+
+.shell-home-inbox-more:hover {
+  text-decoration: underline;
+}
+
 .shell-home-inbox-row {
   display: flex;
   flex-direction: column;

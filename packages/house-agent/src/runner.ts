@@ -19,7 +19,9 @@ import {
   buildContextGraph,
   computeSuggestedFreeRegions,
   describeFailure,
+  fallbackAutoTitleFromPrompt,
   isAgentStation,
+  isUntitledCanvasTitle,
   mainThread,
   makeCommentReceipt,
   modelFor,
@@ -98,6 +100,13 @@ export interface HouseAgentOptions {
   env?: Record<string, string | undefined> | undefined;
   /** Optional per-account model preferences mirrored at `/api/me/model-settings` (OS1 ADR 0329). */
   userSettings?: UserModelSettings | null | undefined;
+  /**
+   * Place a `@house` station card on the canvas when claiming the role.
+   * Defaults to `false` (OS1 decision 9 / `809be15e` + ADR 0334) so canvases
+   * stay focused on deliverables; call `openStationOnCanvas()` on demand or
+   * pass `stationOnCanvas: true` (`isocan house --station`) to opt in.
+   */
+  stationOnCanvas?: boolean | undefined;
   waitTimeoutMs?: number | undefined;
   onLog?: ((message: string) => void) | undefined;
 }
@@ -356,6 +365,7 @@ export class HouseAgent {
   private readonly modelAdapter: HouseModelAdapter;
   private readonly env: Record<string, string | undefined>;
   private readonly userSettings: UserModelSettings | null;
+  private readonly stationOnCanvas: boolean;
   private readonly waitTimeoutMs: number;
   private readonly onLog: (message: string) => void;
   private sessionId: string | null = null;
@@ -367,6 +377,7 @@ export class HouseAgent {
     this.actor = options.actor;
     this.env = options.env ?? process.env;
     this.userSettings = options.userSettings ?? null;
+    this.stationOnCanvas = options.stationOnCanvas === true;
     this.modelAdapter = options.modelAdapter ?? createDefaultModelAdapter(this.env);
     this.waitTimeoutMs = options.waitTimeoutMs ?? 30_000;
     this.onLog = options.onLog ?? (() => {});
@@ -374,7 +385,8 @@ export class HouseAgent {
 
   /**
    * Check live presence for `@house`: yield if another actor already holds
-   * the role; otherwise open our presence session and ensure our station exists.
+   * the role; otherwise open our presence session (and place a station card
+   * on the canvas only when `stationOnCanvas` is explicitly opted in).
    */
   async claimOrYield(): Promise<
     | { claimed: true; sessionId: string }
@@ -410,16 +422,23 @@ export class HouseAgent {
       });
     }
 
-    await this.ensureStation();
+    if (this.stationOnCanvas) {
+      await this.openStationOnCanvas();
+    }
     return { claimed: true, sessionId: this.sessionId };
   }
 
-  private async ensureStation(): Promise<void> {
+  /**
+   * On-demand station placement (OS1 `7c40ac36` `openHelperOnCanvas`): creates
+   * the `@house` station card at a collision-free position once and returns the
+   * existing item id on repeat calls without duplicating it.
+   */
+  async openStationOnCanvas(): Promise<{ itemId: string; created: boolean }> {
     const snap = await this.client.snapshot(this.canvasId);
     const existing = Object.values(snap.canvas.items).find(
       (item) => isAgentStation(item) && readStationMeta(item)?.handle === HOUSE_HANDLE,
     );
-    if (existing) return;
+    if (existing) return { itemId: existing.id, created: false };
 
     const free = computeSuggestedFreeRegions(Object.values(snap.canvas.items), 320, 180)[0];
     const title = stationTitle(HOUSE_HANDLE, HOUSE_ROLE);
@@ -437,9 +456,10 @@ export class HouseAgent {
       "text/markdown",
       "house-station.md",
     );
+    const itemId = newItemId();
     await this.client.sendOp(this.canvasId, this.actor, {
       type: "item.add",
-      itemId: newItemId(),
+      itemId,
       title,
       width: 320,
       height: 180,
@@ -453,6 +473,7 @@ export class HouseAgent {
         size: uploaded.size,
       },
     });
+    return { itemId, created: true };
   }
 
   /** Process one pending wake or wait for the next wake once. */
@@ -557,6 +578,19 @@ export class HouseAgent {
         this.client.listSessions(this.canvasId),
         this.client.leases(this.canvasId).catch(() => ({ leases: [] })),
       ]);
+
+      // Auto-name "Untitled" canvases from the first user request (OS1 ADR 0333).
+      if (isUntitledCanvasTitle(snap.project.title)) {
+        const candidateTitle = fallbackAutoTitleFromPrompt(prompt);
+        if (!isUntitledCanvasTitle(candidateTitle)) {
+          await this.client
+            .sendOp(this.canvasId, this.actor, {
+              type: "project.update",
+              patch: { title: candidateTitle },
+            })
+            .catch(() => {});
+        }
+      }
 
       const graph = buildContextGraph(snap, {
         presence: sessions,

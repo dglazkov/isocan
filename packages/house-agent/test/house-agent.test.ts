@@ -167,6 +167,14 @@ describe("HouseAgent end-to-end against real daemon", () => {
     const snap = await client.snapshot(canvasId);
     const items = Object.values(snap.canvas.items);
     expect(items.some((i) => i.title === "Welcome Card")).toBe(true);
+    // OS1 decision 9 (809be15e): agent stations stay off the canvas by default.
+    expect(items.some((i) => i.properties?.["station.handle"] === HOUSE_HANDLE)).toBe(false);
+
+    // On-demand placement creates the station once and focuses/reuses on repeat calls.
+    const firstStation = await agent.openStationOnCanvas();
+    expect(firstStation.created).toBe(true);
+    const secondStation = await agent.openStationOnCanvas();
+    expect(secondStation).toEqual({ itemId: firstStation.itemId, created: false });
 
     const comments = snap.canvas.threads[threadId]?.comments ?? [];
     const updatedAck = comments.find((c) => c.author.id === houseActor.id && parseHouseMeta(c.body).meta?.plan);

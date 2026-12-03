@@ -312,3 +312,11 @@
   background: var(--chip); border: 1px solid var(--chip-line); border-radius: var(--radius);
 }
 .groups-member .btn { padding: 0 4px; font-size: 12px; line-height: 1; }
+/* ---------- Home quick-filter chips, Recent row & space disclosure (OS1 ADR 0338 / 0333) ---------- */
+.home-filter-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
+.home-filter-chip { border-radius: 999px; font-size: 12px; padding: 4px 10px; }
+.home-filter-chip.on { background: var(--accent-wash); color: var(--accent-text); }
+.home-filter-chip:disabled { opacity: 0.45; cursor: default; }
+.home-recent-section { display: flex; flex-direction: column; gap: 10px; margin: 8px 0 18px; }
+.canvas-space-toggle { padding: 2px 6px; font-size: 12px; min-width: 24px; }
+.canvas-space-more { display: flex; justify-content: flex-start; padding-top: 4px; }

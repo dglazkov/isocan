@@ -244,9 +244,18 @@ export class CanvasGroups {
   }
 
   /** Remove promotes each root one level; mixed-parent selections still use one undoable act. */
-  async remove(refs: string[], options: { toRoot?: boolean; dryRun?: boolean } = {}): Promise<CanvasGroupResult> {
+  async remove(refs: string[], options: { toRoot?: boolean; placeOutside?: boolean; dryRun?: boolean } = {}): Promise<CanvasGroupResult> {
     const state = await this.read(true);
-    return this.perform(state, groupRemoveAction(state.canvas, refs.map((ref) => resolveCanvasGroupRef(state.canvas, ref).id), !!options.toRoot), !!options.dryRun);
+    return this.perform(
+      state,
+      groupRemoveAction(
+        state.canvas,
+        refs.map((ref) => resolveCanvasGroupRef(state.canvas, ref).id),
+        !!options.toRoot,
+        !!options.placeOutside,
+      ),
+      !!options.dryRun,
+    );
   }
 
   /** Dissolve frames while preserving their children; frame-attached marks follow the frame to trash. */

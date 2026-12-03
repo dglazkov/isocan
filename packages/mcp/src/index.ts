@@ -23,6 +23,25 @@
  * manager launches it over; `isocan mcp` is that line with a command in front
  * of it.
  */
-export { createServer, type ServerDeps } from "./server.ts";
+export { ISOCAN_MCP_INSTRUCTIONS, createServer, inspectMcpCatalog, type ServerDeps } from "./server.ts";
 export { serveStdio } from "./stdio.ts";
-export { BUILT_IN_TOOLS, moduleToolName, moduleToolPrefix, type McpModule, type McpTool, type McpToolHost } from "./tools.ts";
+export {
+  BUILT_IN_TOOLS,
+  auditMcpCatalogBudget,
+  buildMcpToolConfig,
+  moduleToolName,
+  moduleToolPrefix,
+  type McpModule,
+  type McpTool,
+  type McpToolHost,
+} from "./tools.ts";
+export {
+  MAX_MCP_MEDIA_RECEIPT_BYTES,
+  MAX_MCP_THREAD_HISTORY_BYTES,
+  MAX_MCP_THREAD_HISTORY_CHARS,
+  buildMcpMediaReceipt,
+  summarizeThreadsForMcp,
+  type McpImageContentBlock,
+  type McpMediaReceipt,
+  type SummarizedThreadsResult,
+} from "./receipts.ts";

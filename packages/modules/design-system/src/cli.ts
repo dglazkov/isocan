@@ -118,6 +118,7 @@ export const designSystemCli: CliModule = {
     {
       name: "system",
       title: "Generate a design system and DESIGN.md",
+      eager: false,
       description:
         "Generate a structured DesignSystemSpec sticker-sheet item and compiled DESIGN.md markdown item on the canvas from a brief.",
       inputSchema: {
@@ -137,6 +138,7 @@ export const designSystemCli: CliModule = {
     {
       name: "critique",
       title: "Run a fresh-context design critique",
+      eager: false,
       description:
         "Run a fresh-context design review of an item on the canvas and land a derived Markdown critique item with parent provenance.",
       inputSchema: {
@@ -164,6 +166,7 @@ export const designSystemCli: CliModule = {
     {
       name: "mockups",
       title: "Generate design direction mockups",
+      eager: false,
       description:
         "Generate 2 to 4 HTML direction mockup screens linked to an existing design system item on the canvas.",
       inputSchema: {

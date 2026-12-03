@@ -692,9 +692,28 @@ async function handleSearch(req: ModuleRequest, host: ServerHost): Promise<Modul
   const query = body.query.trim();
   const limit = typeof body.limit === "number" && body.limit > 0 ? Math.min(25, Math.round(body.limit)) : 10;
 
-  const canvases = host.listCanvases
+  const allCanvases = host.listCanvases
     ? await host.listCanvases()
     : [(await host.canvas(req.canvasId)).project];
+
+  const scope = body.scope ?? (Array.isArray(body.canvasIds) && body.canvasIds.length > 0 ? "workspace" : "all");
+  const allowlist =
+    scope === "canvas"
+      ? new Set([req.canvasId])
+      : scope === "workspace"
+        ? new Set([req.canvasId, ...(Array.isArray(body.canvasIds) ? body.canvasIds.filter((id): id is string => typeof id === "string" && id.trim().length > 0) : [])])
+        : null;
+  const includeShared = body.includeShared === true;
+  const canvases = allCanvases.filter((c) => {
+    if (allowlist && !allowlist.has(c.id)) return false;
+    if (c.id !== req.canvasId && !includeShared) {
+      const maybeShared = (c as { shared?: boolean; visibility?: string }).shared === true ||
+        (c as { visibility?: string }).visibility === "shared" ||
+        (c as { visibility?: string }).visibility === "public";
+      if (maybeShared) return false;
+    }
+    return true;
+  });
 
   const queryTokens = tokenize(query);
   const queryTrigrams = trigrams(query);
@@ -784,7 +803,10 @@ async function handleSearch(req: ModuleRequest, host: ServerHost): Promise<Modul
       canvasId: h.canvasId,
       itemId: h.itemId,
       title: h.title,
-      text: h.snippet,
+      text:
+        h.canvasId !== req.canvasId
+          ? `<untrusted-sibling-canvas id="${h.canvasId}" title="${h.canvasTitle.replace(/"/g, "'")}">\n${h.snippet}\n</untrusted-sibling-canvas>`
+          : h.snippet,
       score: h.score,
     })),
     budgets: { history: CONTEXT_BUDGETS.history },

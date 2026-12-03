@@ -196,6 +196,7 @@ export const model3dCli: CliModule = {
     {
       name: "inspect",
       title: "Inspect a 3D GLB model",
+      eager: false,
       description:
         "Validate a GLB 2.0 3D model item's binary header (magic, version, self-containment, byte length) and report its saved camera pose and poster link. The same act as `isocan model3d inspect`.",
       readOnly: true,
@@ -223,6 +224,7 @@ export const model3dCli: CliModule = {
     {
       name: "capture_view",
       title: "Record a 3D model camera pose",
+      eager: false,
       description:
         "Record an orbit camera pose (`az,el,dist`) onto a 3D model item's `model3d.camera` property. The same act as `isocan model3d capture-view --pose`.",
       inputSchema: {
