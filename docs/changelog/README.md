@@ -17,6 +17,7 @@ screen per day, one row per week, open to anyone with the address.
 
 | Day | | What happened |
 | --- | --- | --- |
+| **[28 Nov](2026-11-28.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
 | **[27 Nov](2026-11-27.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
 | **[26 Nov](2026-11-26.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
 | **[25 Nov](2026-11-25.md)** | The Transition menu shows what each one does | Full screen's Transition menu plays a looping miniature of the motion under the pointer or keyboard, with its description (`TransitionPreview`) — the real keyframes and the real core plans (`pieceSwapPlan`, `morphPlan`) on a scaled-down 1280×800 slide. The chrome now stays up while a menu in the bar is open, and an open menu keeps its arrow keys from the deck. |
