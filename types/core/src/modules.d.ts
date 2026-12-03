@@ -24,6 +24,7 @@ import type { CopyVoice } from "./copy-voice.js";
 import type { CommandMetadata, SlashCommand } from "./commands.js";
 import type { JsonSchema } from "./jev.js";
 import type { KeyProvider, ResolvedServerKey } from "./keys.js";
+import type { UserModelSettings } from "./models.js";
 import type { JobSnapshot, ServerJobRunner, StartJobSpec } from "./jobs.js";
 import type { CanvasSnapshotResponse } from "./protocol.js";
 /**
@@ -1328,11 +1329,14 @@ export interface ModuleRequest {
     body: unknown;
     query: Readonly<Record<string, string>>;
     badgeId: string;
+    /** Lower-cased single-value request headers forwarded for conditional polling (`if-none-match`, etc.). */
+    headers?: Readonly<Record<string, string>>;
 }
-/** What a handler answers: a status and a JSON body, sent as they are. */
+/** What a handler answers: a status, a JSON body (omitted on 304), and optional response headers (`etag`, etc.). */
 export interface ModuleResponse {
     status: number;
     body: unknown;
+    headers?: Readonly<Record<string, string>>;
 }
 /**
  * **What a module's handler is handed** — the helpers the home's own model
@@ -1362,6 +1366,8 @@ export interface ServerHost {
      * `home:<provider>`) so handlers can stamp provenance on generated items.
      */
     resolveKey: (provider: KeyProvider) => Promise<ResolvedServerKey | null>;
+    /** Per-account model & thinking preferences mirrored at `/api/me/model-settings`, fail-open to `null` (OS1 ADR 0329). */
+    userModelSettings?: () => Promise<UserModelSettings | null>;
     /** The canvas as the home holds it, read-only. */
     canvas: (canvasId: string) => Promise<CanvasSnapshotResponse>;
     /** Admitted canvases held at this home, read-only and gated by the caller's badge admissions. */

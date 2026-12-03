@@ -45,6 +45,8 @@ interface ContextGraphItem {
     containerId: string | null;
     currentVersionId: string;
     agentDescription?: string;
+    /** Prototype / workstation builder tag (`[workbench-app, source on <ws>]` or `[prototype]`; OS1 ADR 0330). */
+    prototypeTag?: string;
     failure?: string;
     leasedByHandle?: string;
     isStation?: boolean;

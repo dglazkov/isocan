@@ -71,8 +71,8 @@ export interface ResolvedModel {
     readonly provider: ModelProvider;
     readonly fallbacks: readonly string[];
     readonly implemented: boolean;
-    /** `"env"` when a variable named the id, with which one; `"default"` when the manifest did. */
-    readonly source: "env" | "default";
+    /** `"user"` when per-account settings named the id, `"env"` when an env var did, else `"default"`. */
+    readonly source: "user" | "env" | "default";
     readonly variable?: string;
 }
 /**
@@ -98,19 +98,21 @@ export declare function modelEnvVariable(role: ModelRole): string;
 export declare function providerOf(id: string | undefined): ModelProvider;
 /** The vendor's own id — `openai:gpt-5.5` → `gpt-5.5`. Google's `models/` prefix and unprefixed ids pass through. */
 export declare function bareModelId(id: string): string;
-/** What `modelFor` reads: an environment, and optionally what the keystore holds (reserved for key-aware fallback; unused today). */
+/** What `modelFor` reads: optional per-account settings, an environment, and optionally what the keystore holds. */
 interface ModelForOptions {
     env?: Readonly<Record<string, string | undefined>>;
+    /** Per-account model overrides mirrored at `/api/me/model-settings` (OS1 ADR 0329). */
+    userSettings?: UserModelSettings | null | undefined;
     /** The providers this home holds a key for. When given, a primary whose provider has no key steps down the ladder to the first that does. */
     keys?: Readonly<Partial<Record<ModelProvider, boolean>>>;
 }
 /**
- * **The id a role asks for, now.** `ISOCAN_MODEL_<ROLE>` when set, else the
- * role's older variable (`legacyEnv`), else the manifest's default. With
- * `keys`, a default whose provider has no key steps down the fallbacks to
- * the first whose provider does — never past an environment override,
- * which is a person saying what they want. Pure: the environment is an
- * argument, and absent it is empty, so the answer is the manifest's.
+ * **The id a role asks for, now.** Per-account `userSettings` when present
+ * (OS1 ADR 0329), else `ISOCAN_MODEL_<ROLE>`, else the role's older variable
+ * (`legacyEnv`), else the manifest's default. With `keys`, a default whose
+ * provider has no key steps down the fallbacks to the first whose provider
+ * does — never past a user or environment override. Pure: the environment and
+ * settings are arguments, and absent them the answer is the manifest's.
  */
 export declare function modelFor(role: ModelRole, opts?: ModelForOptions): ResolvedModel;
 /**
@@ -120,4 +122,65 @@ export declare function modelFor(role: ModelRole, opts?: ModelForOptions): Resol
  * role is wired. Short on purpose — it is pasted into system prompts.
  */
 export declare function describeModelCatalog(opts?: ModelForOptions): string;
+/** Allowed reasoning/thinking depths for models that accept a thinking parameter (OS1 ADR 0315). */
+type ThinkingLevel = "off" | "low" | "medium" | "high";
+/** Independent settings slots that store per-model thinking preferences (OS1 ADR 0315). */
+type ThinkingSlot = "chat" | "code" | "agent" | "live";
+/** Per-(slot, modelId) thinking overrides. Keys are normalized via {@link bareModelId}. */
+type PerModelThinkingPrefs = Readonly<Partial<Record<ThinkingSlot, Readonly<Record<string, ThinkingLevel>>>>>;
+/** HTTP route mirroring per-account model & thinking preferences on the home (OS1 ADR 0329). */
+export declare const USER_MODEL_SETTINGS_ROUTE = "/api/me/model-settings";
+/** Hard body cap in bytes for `PUT /api/me/model-settings` (OS1 ADR 0329). */
+export declare const USER_MODEL_SETTINGS_MAX_BYTES: number;
+/** Normalized per-account model & thinking preferences mirrored on the home (OS1 ADR 0329). */
+export interface UserModelSettings {
+    readonly version: 1;
+    readonly models?: Readonly<Partial<Record<ModelRole, string>>>;
+    readonly thinking?: PerModelThinkingPrefs;
+}
+/** Response body of `GET /api/me/model-settings` and `PUT /api/me/model-settings`. */
+export interface UserModelSettingsResponse {
+    readonly modelSettings: UserModelSettings | null;
+}
+/**
+ * Strictly validate and normalize a `UserModelSettings` object from HTTP or
+ * storage (OS1 ADR 0329). Rejects unknown fields, prototype-pollution keys,
+ * malformed model IDs, or invalid thinking levels.
+ */
+export declare function validateUserModelSettings(raw: unknown): {
+    ok: true;
+    value: UserModelSettings;
+} | {
+    ok: false;
+    error: string;
+};
+/** Validate a `PUT /api/me/model-settings` request body (`{ modelSettings, createOnly? }`). */
+export declare function validateUserModelSettingsBody(raw: unknown): {
+    ok: true;
+    modelSettings: UserModelSettings;
+    createOnly: boolean;
+} | {
+    ok: false;
+    error: string;
+};
+/** Default thinking depth per slot when no per-model override is stored (OS1 ADR 0315). */
+export declare const DEFAULT_THINKING_FOR_SLOT: Readonly<Record<ThinkingSlot, ThinkingLevel>>;
+/**
+ * Whether a model accepts a thinking/reasoning depth parameter (OS1 ADR 0315).
+ *
+ * - Media, embedding, and transcription models never accept thinking params.
+ * - `gemini-3.8-live` omits `thinkingConfig` to avoid 1007 disconnects;
+ *   only `gemini-3.8-live-extended-thinking` accepts it on the Live API.
+ */
+export declare function supportsThinking(modelId: string): boolean;
+/**
+ * Resolve the effective thinking depth for `(slot, modelId)` (OS1 ADR 0315).
+ *
+ * - Returns `undefined` when the model does not support thinking so callers
+ *   omit `thinkingConfig` altogether (preventing 1007 disconnects on Live).
+ * - Reads only the entry keyed to this exact model id, so a `low` choice on
+ *   one model never leaks onto an unconfigured sibling model.
+ * - Enforces `minEffort: "medium"` on `gpt-5.5-pro`.
+ */
+export declare function thinkingFor(slot: ThinkingSlot, modelId: string, prefs?: PerModelThinkingPrefs): ThinkingLevel | undefined;
 export {};

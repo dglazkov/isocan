@@ -2881,9 +2881,11 @@ var init_loop = __esm({
 });
 
 // packages/core/src/models.ts
+var USER_MODEL_SETTINGS_MAX_BYTES;
 var init_models = __esm({
   "packages/core/src/models.ts"() {
     "use strict";
+    USER_MODEL_SETTINGS_MAX_BYTES = 16 * 1024;
   }
 });
 

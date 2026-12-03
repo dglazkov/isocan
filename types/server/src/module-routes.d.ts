@@ -21,6 +21,7 @@ import type { JobManager } from "./jobs.js";
 import type { Store } from "./store.js";
 import { type TextModel } from "./text.js";
 import { type UserKeyStore } from "./user-keys.js";
+import type { UserModelSettingsStore } from "./user-model-settings.js";
 import type { Workstation } from "./workstation.js";
 /**
  * **`/api/m/<module>/<path>` — the routes a module's server half owns**
@@ -83,6 +84,8 @@ interface ModuleRouteScope {
     textKeysHome: string | null;
     /** Per-user BYOK key store (`user-keys.ts`), overriding env and home keys per call. */
     userKeys: UserKeyStore | null;
+    /** Per-account mirrored model & thinking preferences (`user-model-settings.ts`; OS1 ADR 0329). */
+    userModelSettings?: UserModelSettingsStore | null;
     /** A badge's claim rows, for resolving per-user BYOK identity. */
     claimsOf: (badgeId: string) => Promise<ActorClaim[]>;
     /** The model routes' door, owner-only rule, person lookup and keys-home default — handed in so they are the same closures. */

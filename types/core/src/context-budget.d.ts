@@ -32,6 +32,42 @@ type MemoryTier = keyof typeof CONTEXT_BUDGETS;
 export declare const MEMORY_FACETS: readonly ["identity_and_domains", "problem_solving_and_cognition", "quality_and_taste_bar", "workflow_and_modality_patterns", "collaboration_intuition"];
 /** Union of the five personal memory facet keys. */
 export type MemoryFacet = (typeof MEMORY_FACETS)[number];
+/** Structured working-profile entry kind (OS1 Chief-of-Staff Stage 1). */
+type WorkingProfileKind = "objective" | "constraint" | "decision";
+/** One structured entry in a person's working profile ("About you"). */
+interface WorkingProfileEntry {
+    readonly id: string;
+    readonly kind: WorkingProfileKind;
+    readonly text: string;
+    /** Optional canvas that originated this entry, for cascading erasure on delete/Forget. */
+    readonly canvasId?: string;
+    readonly createdAt: string;
+    /** Optional ISO expiry timestamp; entries past `validUntil` are inactive. */
+    readonly validUntil?: string;
+    /** Set when explicitly removed/expired (even if `validUntil` is in the future). */
+    readonly expiredAt?: string;
+}
+/** Collection of active and expired working-profile entries for a person. */
+export interface WorkingProfile {
+    readonly entries: readonly WorkingProfileEntry[];
+}
+/** Return active working-profile entries as of `nowIso`. */
+export declare function activeWorkingProfileEntries(profile: WorkingProfile, nowIso?: string): WorkingProfileEntry[];
+/**
+ * Expire a working-profile entry by id — succeeds even when the entry carries
+ * a future `validUntil` timestamp (OS1 fixes 196b00a1 / 7f220036).
+ */
+export declare function expireWorkingProfileEntry(profile: WorkingProfile, id: string, nowIso?: string): {
+    profile: WorkingProfile;
+    changed: boolean;
+};
+/** Cascading erasure: remove all working-profile entries tied to a deleted or forgotten canvas. */
+export declare function eraseCanvasFromWorkingProfile(profile: WorkingProfile, canvasId: string): {
+    profile: WorkingProfile;
+    removedCount: number;
+};
+/** Clear all entries from a working profile. */
+export declare function clearWorkingProfile(): WorkingProfile;
 /** Fixed section order of a project reflection document (`role: reflection`). */
 export declare const REFLECTION_SECTIONS: readonly ["Your project guidance", "Current intent", "Goals", "Themes & meaning", "Canvas state", "Decisions and constraints", "Open threads", "Mode corrections"];
 /** Union of canonical reflection document section headings. */

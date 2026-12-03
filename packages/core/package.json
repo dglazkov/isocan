@@ -75,7 +75,9 @@
     "./pointer": "./src/pointer.ts",
     "./house-agent": "./src/house-agent.ts",
     "./welcome": "./src/welcome.ts",
-    "./voice-choreography": "./src/voice-choreography.ts"
+    "./voice-choreography": "./src/voice-choreography.ts",
+    "./safe-viewport": "./src/safe-viewport.ts",
+    "./object-catalog": "./src/object-catalog.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

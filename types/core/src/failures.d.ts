@@ -62,6 +62,15 @@ export interface PlainFailure {
 /** Scrub raw API keys, bearer tokens, and credential query values from text. */
 export declare function scrubSecrets(text: string): string;
 /**
+ * Sanitize untrusted display text (workstation paths, hosts, status lines):
+ * strips Unicode control (`\p{Cc}`) and format/bidi/zero-width (`\p{Cf}`)
+ * characters, collapses whitespace, and slices by code points so surrogate
+ * pairs are never split (OS1 ADR 0330).
+ */
+export declare function cleanDisplayLine(raw: string | null | undefined, maxCodePoints?: number): string;
+/** Guard against prototype-pollution keys when merging untrusted property maps. */
+export declare function isSafeObjectKey(key: string): boolean;
+/**
  * Translate a typed or untyped failure into one plain-language object shared
  * across CLI stderr, job error metadata, and the context graph.
  */

@@ -20,6 +20,7 @@ import type { ModuleSeams } from "./module-routes.js";
 import type { JobManager } from "./jobs.js";
 import { type KeyRouteOptions } from "./key-routes.js";
 import type { UserKeyStore } from "./user-keys.js";
+import type { UserModelSettingsStore } from "./user-model-settings.js";
 import { LeaseManager } from "./leases.js";
 import type { FastifyInstance } from "fastify";
 import { Engine } from "./engine.js";
@@ -89,6 +90,8 @@ export interface RouteOptions {
     keys?: KeyRouteOptions;
     /** Per-user BYOK sealed key store (`user-keys.ts`): serves `/api/me/keys` and overrides home keys per call. */
     userKeys?: UserKeyStore | null;
+    /** Per-account mirrored model & thinking preferences (`user-model-settings.ts`; OS1 ADR 0329). */
+    userModelSettings?: UserModelSettingsStore | null;
     /** The home's async job manager (`jobs.ts`, Open Stitch phase 0.2). */
     jobs?: JobManager;
     /** Ephemeral 30-second soft node leases (`leases.ts`, Open Stitch phase 2A). */
