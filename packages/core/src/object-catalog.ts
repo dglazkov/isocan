@@ -31,17 +31,21 @@
 
 import type { Item } from "./model.ts";
 
+/**
+ * The item property that marks a placeholder frame: `"empty"` until an agent
+ * or person fills it, which is what `isEmptyFrame` reads.
+ */
 export const EMPTY_FRAME_PROP = "frame.status";
-export const EMPTY_FRAME_ASPECT_PROP = "frame.aspect";
-export const EMPTY_FRAME_KIND_PROP = "frame.kind";
+const EMPTY_FRAME_ASPECT_PROP = "frame.aspect";
+const EMPTY_FRAME_KIND_PROP = "frame.kind";
 
-export const EMPTY_FRAME_KINDS = ["image", "video", "glb"] as const;
-export type EmptyFrameKind = (typeof EMPTY_FRAME_KINDS)[number];
+const EMPTY_FRAME_KINDS = ["image", "video", "glb"] as const;
+type EmptyFrameKind = (typeof EMPTY_FRAME_KINDS)[number];
 
-export const EMPTY_FRAME_ASPECTS = ["16:9", "4:3", "1:1", "9:16"] as const;
-export type EmptyFrameAspect = (typeof EMPTY_FRAME_ASPECTS)[number];
+const EMPTY_FRAME_ASPECTS = ["16:9", "4:3", "1:1", "9:16"] as const;
+type EmptyFrameAspect = (typeof EMPTY_FRAME_ASPECTS)[number];
 
-export interface CatalogObjectEntry {
+interface CatalogObjectEntry {
   readonly id: string;
   readonly kind: string;
   /** Short label on the rail flyout (e.g. `.MD`). */
@@ -54,7 +58,7 @@ export interface CatalogObjectEntry {
   readonly cliVerb: string;
 }
 
-export interface MoreMenuEntry {
+interface MoreMenuEntry {
   readonly id: string;
   readonly label: string;
   /** Shown in the More flyout on shared canvases (ADR 0317 item 3). */
