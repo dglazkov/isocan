@@ -8,7 +8,7 @@ note: "the walk: seams first (module routes, jobs, keys, models, module MCP); th
 # Open Stitch — the walk
 
 **19 November 2026.** Held to [journey.md](journey.md). The source of every
-rule ported here is OS1 (`depot.code.corp.goog:personal/openstitch`), cited
+rule ported here is OS1 (the internal prototype), cited
 by its decision-record number (ADR) so a later session can read the argument.
 Each phase ends with **Trajectory**: what it discovered that changes the
 course, and the Open entries a later phase must pay for.
@@ -183,7 +183,7 @@ and recurring model spend — asked of Dion before it runs.
 
 **Proof:** two BYO agents and the house agent on one canvas, each visible
 with a verb and a station, no clobbering, one receipt per edit; a new user on
-isocan.corp.goog types in the bar and has items with honest presence within
+a fresh deployment types in the bar and has items with honest presence within
 five seconds; `isocan context --graph` is what the house agent reads.
 
 **Trajectory:** —

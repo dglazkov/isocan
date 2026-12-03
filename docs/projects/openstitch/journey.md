@@ -7,9 +7,9 @@ note: "Open Stitch: isocan and OS1 (Perceptum Canvas, depot personal/openstitch)
 
 # Open Stitch — the ideal
 
-**19 November 2026.** Dion asked for an analysis of OS1 — the canvas Josh
-built at `depot.code.corp.goog:personal/openstitch` (2,345 commits since
-19 Sep, 312 decision records, live on Cloud Run behind ÜberProxy) — and what a
+**19 November 2026.** Dion asked for an analysis of OS1 — the prototype canvas Josh
+built (2,345 commits,
+312 decision records, live on Cloud Run behind an enterprise SSO proxy) — and what a
 merge with isocan would look like. The deck *Open Stitch? We So Can!* holds the
 vision; this page holds it as scenes isocan must play, and the principles the
 scenes are measured against. The mechanism is in each phase of
@@ -37,8 +37,8 @@ scenes are measured against. The mechanism is in each phase of
    with a link.
 9. **Great voice.** Talk, point and steer; the system turns what you mean into
    actions on the map.
-10. **3P and 1P from day one.** The same code at isocan.io and
-    isocan.corp.goog, working natively with Antigravity.
+10. **3P and 1P from day one.** The same code at public self-hosted homes and
+    enterprise deployments, working natively with Antigravity.
 
 Tactically: **not a software factory.** A broad, useful tool for people; the
 software-factory pieces are one use among many, never the only one.
@@ -101,8 +101,8 @@ as a pointer that only its owner can read. `/learn` teaches; Forget forgets.
 speaks only about what is already on screen, never narrates twice, and can
 drive the video playing on an item while you talk about it.
 
-**Two homes.** All of it at isocan.io with your own keys, and at
-isocan.corp.goog with Google's, from one build.
+**Two homes.** All of it in self-hosted / personal setups with your own keys, and in
+enterprise deployments with managed auth, from one build.
 
 ## What the scenes force
 
