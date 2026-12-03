@@ -43,24 +43,25 @@ and nothing else. The old `/conduct` command remains a thin forwarding
 skill at `.claude/skills/conduct/SKILL.md`; its `status.sh` path also forwards
 to the local spin script. Both names keep the same behavior and permissions.
 
-<!-- practice:begin 1.2.0 -->
-## How we work (practice 1.2.0)
+<!-- practice:begin 2.1.0 -->
+## How we work (practice 2.1.0)
 
-This project runs [practice 1.2.0 core](https://github.com/dalmaer/practice/blob/v1.2.0/core/PRACTICE.md), with the tool modules listed in `.practice.json`.
+This project runs [practice 2.1.0 core](https://github.com/dalmaer/practice/blob/v2.1.0/core/PRACTICE.md), with the tool modules listed in `.practice.json`.
 
 - **Plan before building.** Every item needs a checkable done-when and check accepted by the owner; propose missing ones and wait, so we do not build the wrong result.
 - **Work ready leaves.** Keep parents with the owner, resolve dependencies first, and take assignments only from the owner or on their recorded approval, so agents cannot expand each other's remit.
 - **Review the commit that will merge.** Every PR needs another provider's review (or the documented Coordinator fallback) and green checks on the PR merged with current `main`; old reviews do not cover new fixes.
 - **Found work gets an item.** File leftover review findings too, so scope and unfinished work stay visible.
-- **One-way steps go to a person:** production deploys, publishing, secrets, spend and merges that ship; the project's guide lists its own, because these effects cannot reliably be undone.
+- **One-way steps go to a person:** production deploys, publishing, secrets, spend and merges that ship, except what the project's risk tolerance lets through; the project's guide, or `oneWay` in `.practice.json`, lists the steps its owner always keeps, because these effects cannot reliably be undone.
+- **Follow the project's risk tolerance** (`"risk"` in `.practice.json`, `medium` if missing). At `high`, a reviewed PR with green checks merges, and the project's own app or site publishes, without a person, unless the one-way list keeps that step (a PR touching a `oneWay` path always waits for the owner); stalled work is retried with another provider after two hours. Secrets, spend, production data, access, rollbacks, other people and other projects stay with the owner at every level.
 - **Close on proof.** Link the merged PR and green CI for code changes, or the agreed evidence for other outcomes; check the parent's own criteria too, because completed tasks do not prove the outcome.
 - **Bound retries and keep evidence current.** Start with one attempt and two repair rounds, then reassess; changed code, criteria or environments make affected evidence stale, so repeated attempts cannot masquerade as progress.
 <!-- practice:end -->
 
 <!-- practice:unison:begin -->
-## Working in Unison (practice 1.2.0)
+## Working in Unison (practice 2.1.0)
 
-Follow the [Unison module](https://github.com/dalmaer/practice/blob/v1.2.0/modules/unison/PRACTICE.md); the project's guide names its workspace and owner.
+Follow the [Unison module](https://github.com/dalmaer/practice/blob/v2.1.0/modules/unison/PRACTICE.md); the project's guide names its workspace and owner.
 
 - **Use that workspace for plans, claims and decisions**, with evidence linked from PRs and CI, so duplicate plans cannot drift. Read `unison --agent-help` for the current protocol. Join only with an owner-issued pass, never `--account`; keep `.unison.json` ignored and stop for renewed access if revoked, so agent work never impersonates the owner or exposes a credential.
 - **File items where they belong:** outcomes in Backlog, supporting work in Agent work, runs in Scheduled runs and human requests in Needs you, so busywork cannot hide outcomes or decisions. Create items assigned (`--to`); sections alone do not prevent pickup.
@@ -72,9 +73,9 @@ Follow the [Unison module](https://github.com/dalmaer/practice/blob/v1.2.0/modul
 <!-- practice:unison:end -->
 
 <!-- practice:renovate:begin -->
-## Working with Renovate (practice 1.2.0)
+## Working with Renovate (practice 2.1.0)
 
-Follow the [Renovate module](https://github.com/dalmaer/practice/blob/v1.2.0/modules/renovate/PRACTICE.md); `renovate.json` extends the shared preset `github>dalmaer/renovate-config`.
+Follow the [Renovate module](https://github.com/dalmaer/practice/blob/v2.1.0/modules/renovate/PRACTICE.md); `renovate.json` extends the shared preset `github>dalmaer/renovate-config`.
 
 - **Keep `renovate.json` to the shared preset**, so update policy stays in one place. A lane override needs its reason recorded in the file and the project guide, or it is drift.
 - **Automerge is the owner's standing approval for the preset's automerge lanes only, and only while the default branch requires the project's checks**, so nothing merges red. Where a merge deploys or is another one-way step, automerge stays off through a recorded override unless the owner has recorded a yes.
@@ -84,9 +85,9 @@ Follow the [Renovate module](https://github.com/dalmaer/practice/blob/v1.2.0/mod
 
 ## This project's practice
 
-isocan pins [practice 1.2.0](https://github.com/dalmaer/practice/blob/v1.2.0/core/PRACTICE.md)
-in `.practice.json`, with the [Unison module](https://github.com/dalmaer/practice/blob/v1.2.0/modules/unison/PRACTICE.md)
-and the [Renovate module](https://github.com/dalmaer/practice/blob/v1.2.0/modules/renovate/PRACTICE.md).
+isocan pins [practice 2.1.0](https://github.com/dalmaer/practice/blob/v2.1.0/core/PRACTICE.md)
+in `.practice.json`, with the [Unison module](https://github.com/dalmaer/practice/blob/v2.1.0/modules/unison/PRACTICE.md)
+and the [Renovate module](https://github.com/dalmaer/practice/blob/v2.1.0/modules/renovate/PRACTICE.md).
 The marked blocks above are copied unchanged from that release; what is isocan's own is here.
 
 **Workspace:** https://unison.cloud.run/w/ws_7ea6df51 (#1 is the highest priority).
@@ -103,6 +104,8 @@ workspace. A phase's **Status:** line in `phases.md` stays the record of what wa
 (moving the `prod` tag), the ⚑ steps under *Asked first* (repos, secrets, Pages, issues on
 another repo, recurring model spend), and any change to how the practice runs here. A yes from
 either owner, Dion or Dimitri, is enough for a practice change (Dion, 28 Nov 2026).
+The practice files (`.practice.json`, `.practice/`) are also listed in `oneWay` in
+`.practice.json`, so automation holds a PR that touches them; the other steps stay prose.
 
 **Maintenance scopes:** for agent work that serves no single outcome, the night shift and its
 pull requests, the standing reviews, the persona runs, the changelog, journeys and evals, and
@@ -192,7 +195,7 @@ person, the run closes its own PR and says so. Both halves are
 
 **Dependencies are Renovate's, in four lanes** (22 Sep 2026). The lanes are
 the shared preset `github>dalmaer/renovate-config`, which `renovate.json`
-extends (practice 1.2.0's Renovate module); one branch per lane, updated in
+extends (practice 2.1.0's Renovate module); one branch per lane, updated in
 place, so the rule above holds without anybody draining anything:
 
 - `renovate/patch-minor`, **daily** — every patch and minor bump, npm and

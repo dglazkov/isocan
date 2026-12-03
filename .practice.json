@@ -1,1 +1,4 @@
-{ "practice": "1.2.0", "modules": ["unison", "renovate"] }
+{ "practice": "2.1.0", "modules": ["unison", "renovate"], "risk": "medium",
+  "oneWay": [
+    { "step": "Any change to how the practice runs here (the guide's one-way list)", "paths": [".practice.json", ".practice/**"] }
+  ] }
