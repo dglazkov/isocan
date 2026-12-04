@@ -145,6 +145,14 @@
   border-style: dashed; align-items: stretch; justify-content: center; gap: 8px;
   background: transparent; box-shadow: none;
 }
+.canvases-head-left {
+  display: flex; align-items: center; flex: 1 1 240px; min-width: 0;
+}
+.canvases-head-nav { max-width: 100%; }
+.canvases-head-nav .shell-topnav-inline { max-width: 100%; }
+.canvases-head-actions {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px; flex-shrink: 0;
+}
 /* The canvas list wears the same handle in its header. */
 /* Its own hover chip is the only frame it needs, so the resting state is the
    page and the pressable state is visible the moment you go near it. The

@@ -217,8 +217,8 @@ export function TopNav({
     return inline && typeof document !== "undefined" ? createPortal(restoreBtn, document.body) : restoreBtn;
   }
 
-  // Only show the tab pill once at least one tab is open (or when rightSlot is provided).
-  if (tabsState.tabs.length === 0 && !rightSlot && pathname === "/") return null;
+  // Only show the standalone fixed tab pill once at least one tab is open (or when rightSlot is provided).
+  if (!inline && tabsState.tabs.length === 0 && !rightSlot && pathname === "/") return null;
 
   function handleSelectTab(id: string): void {
     commitTabs((prev) => activateProjectTab(prev, id));

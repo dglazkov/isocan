@@ -144,8 +144,9 @@ export function Navigation({ actor }: { actor: Actor }) {
     : count > 0
       ? `${count} new · ${unread.filter((entry) => entry.reason === "mentioned").length} naming you`
       : "Nothing new";
+  const onHomeOrLens = pathname === "/" || pathname === "/lens" || pathname.startsWith("/lens/");
   return <>
-    {!phone && !addressed && <Suspense fallback={null}><TopNav actor={actor} /></Suspense>}
+    {!phone && !addressed && !onHomeOrLens && <Suspense fallback={null}><TopNav actor={actor} /></Suspense>}
     {inboxOn && pathname !== "/" && !onModulePage && <button
       className={`btn navigation-inbox${canvasId ? " on-canvas" : ""}${count > 0 ? " has-new" : ""}`}
       onClick={() => setOpen((was) => !was)}

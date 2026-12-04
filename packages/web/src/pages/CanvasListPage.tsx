@@ -81,6 +81,7 @@ const ShareDialog = lazy(() =>
 );
 const PublicCatalogue = lazy(() => import("../components/PublicCatalogue.tsx").then((m) => ({ default: m.PublicCatalogue })));
 const HomeInbox = lazy(() => import("../components/shell/HomeInbox.tsx"));
+const TopNav = lazy(() => import("../components/shell/TopNav.tsx"));
 import { GroupsPanel } from "../components/GroupsPanel.tsx";
 import { useActorColors } from "../lib/colors.ts";
 import { faceMarkClass, faceMarkStyle } from "../lib/face.ts";
@@ -933,98 +934,92 @@ export function CanvasListPage({
           is the same product one screen earlier, and it was the last surface
           still dressed the old way. */}
       <div className="canvases-head">
-        {/**
-         * **No pill here, and that is the point of the difference.**
-         *
-         * The floating slab means "this chrome is sitting ON a canvas" — it
-         * exists so the rail and the toolbar read as hovering over a surface
-         * that runs edge to edge underneath them. This page has no canvas
-         * under it. A pill on a plain page is a frame around nothing: it drew
-         * a box tight around two words and made the wordmark look like a
-         * button nobody can press.
-         *
-         * So the mark and the name sit on the page, and what remains a
-         * control still looks like one — the identity button keeps its hover
-         * chip, because that says something the frame never did.
-         */}
-        <div className="head-mark">
-          <span className="home-mark" aria-hidden>
-            <HomeGlyph size={16} />
-          </span>
-          <h1>isocan</h1>
+        <div className="canvases-head-left">
+          <div className="bar-cluster floats canvases-head-nav">
+            <Suspense
+              fallback={
+                <span className="home-mark" aria-hidden>
+                  <HomeGlyph size={14} />
+                </span>
+              }
+            >
+              <TopNav inline actor={actor} />
+            </Suspense>
+          </div>
         </div>
-        <span className="spacer" />
-        {/* The way to the lens. On the home screen because the question it
-            answers — what has this agent been doing — is asked ABOUT the
-            canvases rather than inside one, and there is nowhere else it
-            belongs. */}
-        <Link className="btn quiet" to="/lens">
-          Lens
-        </Link>
-        {/* **New space** (roles journey 4, step 1): a named set of canvases
-            access is set on once. A private act until it is shared, so
-            anybody with a name may make one. */}
-        {naming ? (
-          <form className="canvas-space-new" onSubmit={makeSpace}>
-            <input
-              className="text-input"
-              placeholder="Name a new space…"
-              aria-label="Name a new space"
-              value={spaceName}
-              autoFocus
-              onChange={(e) => setSpaceName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setNaming(false);
-              }}
-            />
-            <button className="btn primary" type="submit" disabled={!spaceName.trim()}>
-              Create
-            </button>
-          </form>
-        ) : (
-          <button className="btn quiet" onClick={() => setNaming(true)}>
-            New space
-          </button>
-        )}
-        <div className="identity-anchor" ref={groupsRef}>
-          <button
-            className={`btn quiet${groupsOpen ? " active" : ""}`}
-            title="Your groups — sets of people you share a canvas or a space with once"
-            onClick={() => setGroupsOpen(!groupsOpen)}
-          >
-            Groups…
-          </button>
-          {groupsOpen && (
-            <div className="identity-popover share-popover">
-              <GroupsPanel actor={actor} onClose={() => setGroupsOpen(false)} />
-            </div>
-          )}
-        </div>
-        <div className="who" ref={whoRef}>
-          <button
-            className={`who-btn${identityOpen ? " active" : ""}`}
-            title={isSsoHome() ? "You — rename yourself" : "You — rename yourself, or enter as someone else"}
-            onClick={() => setIdentityOpen(!identityOpen)}
-          >
-            <span className={faceMarkClass(marks, actor)} style={faceMarkStyle(colors, actor)}>
-              {faceMark(marks, actor)}
-            </span>
-            {actor.name}
-          </button>
-          {identityOpen && (
-            <div className="identity-popover">
-              <Suspense fallback={null}>
-              <IdentityMenu
-                actor={actor}
-                /* No canvas here, so no pass to mint: escalation is onto one
-                   canvas, and this page is about all of them. */
-                canvasId={null}
-                onIdentity={onIdentity}
-                onClose={() => setIdentityOpen(false)}
+        <div className="canvases-head-actions">
+          {/* The way to the lens. On the home screen because the question it
+              answers — what has this agent been doing — is asked ABOUT the
+              canvases rather than inside one, and there is nowhere else it
+              belongs. */}
+          <Link className="btn quiet" to="/lens">
+            Lens
+          </Link>
+          {/* **New space** (roles journey 4, step 1): a named set of canvases
+              access is set on once. A private act until it is shared, so
+              anybody with a name may make one. */}
+          {naming ? (
+            <form className="canvas-space-new" onSubmit={makeSpace}>
+              <input
+                className="text-input"
+                placeholder="Name a new space…"
+                aria-label="Name a new space"
+                value={spaceName}
+                autoFocus
+                onChange={(e) => setSpaceName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setNaming(false);
+                }}
               />
-              </Suspense>
-            </div>
+              <button className="btn primary" type="submit" disabled={!spaceName.trim()}>
+                Create
+              </button>
+            </form>
+          ) : (
+            <button className="btn quiet" onClick={() => setNaming(true)}>
+              New space
+            </button>
           )}
+          <div className="identity-anchor" ref={groupsRef}>
+            <button
+              className={`btn quiet${groupsOpen ? " active" : ""}`}
+              title="Your groups — sets of people you share a canvas or a space with once"
+              onClick={() => setGroupsOpen(!groupsOpen)}
+            >
+              Groups…
+            </button>
+            {groupsOpen && (
+              <div className="identity-popover share-popover">
+                <GroupsPanel actor={actor} onClose={() => setGroupsOpen(false)} />
+              </div>
+            )}
+          </div>
+          <div className="who" ref={whoRef}>
+            <button
+              className={`who-btn${identityOpen ? " active" : ""}`}
+              title={isSsoHome() ? "You — rename yourself" : "You — rename yourself, or enter as someone else"}
+              onClick={() => setIdentityOpen(!identityOpen)}
+            >
+              <span className={faceMarkClass(marks, actor)} style={faceMarkStyle(colors, actor)}>
+                {faceMark(marks, actor)}
+              </span>
+              {actor.name}
+            </button>
+            {identityOpen && (
+              <div className="identity-popover">
+                <Suspense fallback={null}>
+                <IdentityMenu
+                  actor={actor}
+                  /* No canvas here, so no pass to mint: escalation is onto one
+                     canvas, and this page is about all of them. */
+                  canvasId={null}
+                  onIdentity={onIdentity}
+                  onClose={() => setIdentityOpen(false)}
+                />
+                </Suspense>
+              </div>
+            )}
+          </div>
         </div>
       </div>
       {/**
