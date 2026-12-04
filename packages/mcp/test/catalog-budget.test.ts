@@ -28,7 +28,7 @@ import {
 
 /**
  * Guard the built-in MCP tool catalog against schema bloat and duplicate tool
- * aliases using UTF-8 byte measurements (matching Jetski's `truncateItemsToFit`
+ * aliases using UTF-8 byte measurements (matching Antigravity's `truncateItemsToFit`
  * customization token budget accounting; OS1 ADR 0332/0335 `b44234a8`, `496607e6`, `9ab79c4e`).
  */
 const BUILTIN_CATALOG_TOKEN_CEILING = 12_000;
@@ -74,7 +74,7 @@ describe("MCP catalog budget guard and media/thread receipts (OS1 ADR 0332/0335)
     const ok = buildMcpMediaReceipt({
       mimeType: "image/jpeg; charset=binary",
       bytes: slice,
-      description: "A sunny mountain ridge.\nwith sk-ant-api03-secret1234567890",
+      description: "A sunny mountain ridge.\nwith sk-ant-fake_secret1234567890",
     });
     expect(ok.imageBlock).toEqual({
       type: "image",
