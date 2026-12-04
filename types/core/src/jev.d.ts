@@ -40,8 +40,12 @@
 import type { TextRequest } from "./text.js";
 /** Where Jev answers for a caller holding its own key — the CLI and the measurement scripts; the web never calls it (the home does). */
 export declare const JEV_URL = "https://api.typesafe.ai/v1/systemone";
+/** Google's GA Gemini Decisions API endpoint replacing TypeSafe Jev (OS1 ADR 0342). */
+export declare const GEMINI_DECISIONS_URL = "https://generativelanguage.googleapis.com/v1beta/decisions";
 /** The vendor's moving alias, named in every request so an upgrade needs no deploy; the versioned model that answered comes back as `by`. The manifest's `judge` row (`models.ts`). */
 export declare const JEV_MODEL: string;
+/** Default Gemini Decisions checkpoint from the manifest's `decisions` row (OS1 ADR 0342). */
+export declare const GEMINI_DECISIONS_MODEL: string;
 /** $ per input token — $0.042 per million, output billed at zero (judge phase 0). */
 export declare const JEV_INPUT_PRICE: number;
 /** One named question in Jev's own request shape — yes/no, a choice among named options, or a level on a scale. */
@@ -99,10 +103,10 @@ export interface Answered {
     /** Which answerer, and for Jev the versioned model that answered (`jev-1.13.0`). */
     by: string;
 }
-/** The seam every surface asks through — Jev with a key, the home, or the seeded stub — so a composer never knows which answered. */
+/** The seam every surface asks through — Jev with a key, Gemini Decisions, the home, or the seeded stub — so a composer never knows which answered. */
 export interface Answerer {
     /** The agent answers through `wire questions` / `wire answer`, not through this interface. */
-    name: "jev" | "stub" | "home" | "local";
+    name: "jev" | "gemini-decisions" | "stub" | "home" | "local";
     answer(request: JevRequest): Promise<Answered>;
 }
 /** What getting a local judge ready cost, each part apart, and which backend it ended up on. */
@@ -181,6 +185,33 @@ interface JevOptions {
  * which would put random screens on a canvas under Jev's name.
  */
 export declare function jevAnswerer(opts: JevOptions): Answerer;
+/** Content block accepted in Gemini Decisions `input` (text or inline base64 image). */
+export type GeminiDecisionInputBlock = {
+    type: "text";
+    text: string;
+} | {
+    type: "image";
+    mime_type: string;
+    data: string;
+};
+/** Build the `POST /v1beta/decisions` request payload from a {@link JevRequest} (OS1 ADR 0342). */
+export declare function buildGeminiDecisionsBody(request: JevRequest): {
+    model: string;
+    input: string | readonly GeminiDecisionInputBlock[];
+    questions: Record<string, JevQuestion>;
+};
+/** Normalize Gemini Decisions usage fields (`total_input_tokens` / `total_output_tokens`) into {@link JevResponse}. */
+export declare function normalizeGeminiDecisionsResponse(body: unknown): unknown;
+/**
+ * **Gemini Decisions API, over HTTP** (OS1 ADR 0342).
+ *
+ * Calls `POST https://generativelanguage.googleapis.com/v1beta/decisions`
+ * with `x-goog-api-key`, answering the exact same `noul`, `choice`, and
+ * `score` question types as Jev using the existing Gemini key.
+ */
+export declare function geminiDecisionsAnswerer(opts: JevOptions & {
+    url?: string;
+}): Answerer;
 /** A question file, as the home's judgment route takes it: Jev's request shape, and the canvas it is for. */
 type HomeQuestion = JevRequest & {
     canvasId: string;

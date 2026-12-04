@@ -212,6 +212,7 @@ export declare class CanvasGroups {
     /** Remove promotes each root one level; mixed-parent selections still use one undoable act. */
     remove(refs: string[], options?: {
         toRoot?: boolean;
+        placeOutside?: boolean;
         dryRun?: boolean;
     }): Promise<CanvasGroupResult>;
     /** Dissolve frames while preserving their children; frame-attached marks follow the frame to trash. */

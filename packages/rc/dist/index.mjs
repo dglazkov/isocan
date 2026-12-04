@@ -189,6 +189,13 @@ var init_textnode = __esm({
   }
 });
 
+// packages/core/src/snap-v2.ts
+var init_snap_v2 = __esm({
+  "packages/core/src/snap-v2.ts"() {
+    "use strict";
+  }
+});
+
 // packages/core/src/placement.ts
 var init_placement = __esm({
   "packages/core/src/placement.ts"() {
@@ -2922,13 +2929,6 @@ var init_resize_geometry = __esm({
   }
 });
 
-// packages/core/src/snap-v2.ts
-var init_snap_v2 = __esm({
-  "packages/core/src/snap-v2.ts"() {
-    "use strict";
-  }
-});
-
 // packages/core/src/make-room.ts
 var init_make_room = __esm({
   "packages/core/src/make-room.ts"() {
@@ -2958,9 +2958,11 @@ var init_context_menu_model = __esm({
 });
 
 // packages/core/src/failures.ts
+var GCERT_WARN_THRESHOLD_SEC;
 var init_failures = __esm({
   "packages/core/src/failures.ts"() {
     "use strict";
+    GCERT_WARN_THRESHOLD_SEC = 2 * 60 * 60;
   }
 });
 
@@ -3027,6 +3029,41 @@ var init_voice_choreography = __esm({
       depth: 0.5,
       partnering: 0.5
     });
+  }
+});
+
+// packages/core/src/session-title.ts
+var init_session_title = __esm({
+  "packages/core/src/session-title.ts"() {
+    "use strict";
+  }
+});
+
+// packages/core/src/home-activity.ts
+var init_home_activity = __esm({
+  "packages/core/src/home-activity.ts"() {
+    "use strict";
+  }
+});
+
+// packages/core/src/careful.ts
+var CAREFUL_IFRAME_CSP;
+var init_careful = __esm({
+  "packages/core/src/careful.ts"() {
+    "use strict";
+    CAREFUL_IFRAME_CSP = [
+      "default-src 'none'",
+      "script-src 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com",
+      "style-src 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://fonts.googleapis.com",
+      "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com",
+      "img-src 'self' data: blob:",
+      "media-src 'self' data: blob:",
+      "connect-src 'none'",
+      "frame-src 'none'",
+      "child-src 'none'",
+      "base-uri 'none'",
+      "form-action 'none'"
+    ].join("; ");
   }
 });
 
@@ -3201,6 +3238,9 @@ var init_src = __esm({
     init_receipts();
     init_context_graph();
     init_voice_choreography();
+    init_session_title();
+    init_home_activity();
+    init_careful();
   }
 });
 

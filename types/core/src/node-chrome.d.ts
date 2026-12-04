@@ -57,4 +57,34 @@ interface NodeChromeVisibility {
  * `screenWidthPx`. Pure arithmetic with no DOM or framework coupling.
  */
 export declare function nodeChromeVisibility(zoom: number, screenWidthPx: number, opts?: NodeChromeOptions): NodeChromeVisibility;
+/** Unified Figma-blue selection border token across light & dark themes (OS1 ADR 0339). */
+export declare const SELECTION_ACCENT_COLOR = "#0c8ce9";
+/** Minimum rendered width or height in screen px below which zoomed-out resize handles hide. */
+export declare const MIN_HANDLE_SCREEN_PX = 24;
+/**
+ * Whether corner resize handles should render for a selected node (OS1 ADR 0339).
+ *
+ * Always `true` at `zoom >= 1` so short single-line text items keep corner handles
+ * at 100%+ zoom; hides only when zoomed out (`zoom < 1`) and rendered width or
+ * height falls below `MIN_HANDLE_SCREEN_PX` (24 px).
+ */
+export declare function shouldShowResizeHandles(width: number, height: number, zoom: number): boolean;
+/** Lower bound of the neutral zoom band where cards remain naturally `height: auto`. */
+export declare const RESPONSIVE_ZOOM_NEUTRAL_MIN = 0.8;
+/** Upper bound of the neutral zoom band where cards remain naturally `height: auto`. */
+export declare const RESPONSIVE_ZOOM_NEUTRAL_MAX = 1.2;
+/** Quantized responsive zoom band so pan/zoom gestures avoid per-frame React re-renders. */
+export type ResponsiveZoomBand = 0.5 | 1 | 1.5;
+/** Quantize continuous zoom into `0.5` (<0.8), `1` (0.8..1.2), or `1.5` (>1.2) (OS1 ADR 0339). */
+export declare function quantizeResponsiveZoomBand(zoom: number): ResponsiveZoomBand;
+/** True outside `0.8..1.2` zoom when cards lock `naturalHeight` with `overflow: hidden` (OS1 ADR 0339). */
+export declare function shouldLockNaturalHeight(zoom: number): boolean;
+/** Clamped responsive inner viewport width (`360..1440` px) for zoomed dashboard/site frames (OS1 ADR 0339). */
+export declare function computeResponsiveInterfaceViewport(cardWidth: number, zoom: number, opts?: {
+    minWidth?: number;
+    maxWidth?: number;
+}): {
+    innerWidth: number;
+    cssScale: number;
+};
 export {};

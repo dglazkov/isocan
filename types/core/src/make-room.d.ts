@@ -26,6 +26,8 @@ import type { Rect } from "./resize-geometry.js";
 /** Rectangle paired with its item ID. */
 export interface NamedRect extends Rect {
     id: string;
+    /** Optional item kind used when {@link MakeRoomOptions.includeLabelRoom} is set. */
+    kind?: string;
 }
 /** Options controlling push clearance, immovable items, and cascade safety cap. */
 export interface MakeRoomOptions {
@@ -35,6 +37,13 @@ export interface MakeRoomOptions {
     protectedIds?: ReadonlySet<string>;
     /** Safety cap on BFS push iterations to guarantee termination. */
     maxIterations?: number;
+    /**
+     * When true, inflate titled cards upward by {@link labelRoomForKind} during
+     * collision checks so vertical pushes clear label strips (OS1 `32e8c15b`/`0144618d`).
+     */
+    includeLabelRoom?: boolean;
+    /** Kind of the moving card when `includeLabelRoom` is true. */
+    movedKind?: string;
 }
 /**
  * Compute minimal-motion displacements for neighbours colliding with `moved`.

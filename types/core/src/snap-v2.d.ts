@@ -32,6 +32,20 @@ import type { Rect } from "./resize-geometry.js";
 export declare const SNAP_DEFAULT_GAP = 24;
 /** Vertical label-row height counted in default vertical spacing gaps (ADR 0257 §2.8). */
 export declare const LABEL_ROW_PX = 28;
+/**
+ * Room an item kind owns above its card frame for its label/title strip
+ * (OS1 `0144618d`): `0` for sticky notes, free text, ink/drawings, and groups;
+ * {@link LABEL_ROW_PX} (`28 px`) for all titled cards.
+ */
+export declare function labelRoomForKind(kind: string | undefined): number;
+/**
+ * Vertical row-to-row step gap for multi-row placements so row N+1's label
+ * strip clears row N's bottom plus `gap` without triggering `makeRoom` pushes
+ * (OS1 `32e8c15b`, `0144618d`).
+ */
+export declare function candidateRowGap(kind: string | undefined, gap?: number): number;
+/** Expand a card rectangle upward by its kind's label room for collision checks. */
+export declare function extendedRectForKind(rect: Rect, kind?: string): Rect;
 /** Convert the 6-screen-pixel snap pull to world units, clamped to `[2, 24]`. */
 export declare function snapThresholdWorld(zoom: number): number;
 /** Filter out targets smaller than 8 screen pixels so specks at low zoom do not catch edges. */

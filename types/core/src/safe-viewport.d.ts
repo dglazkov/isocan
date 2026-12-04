@@ -99,4 +99,52 @@ export declare function chooseInitialViewport(opts: {
  * Keeps the most recently updated entries and evicts oldest `updatedAt` entries.
  */
 export declare function updateViewportHistory(history: ViewportHistoryMap, canvasId: string, entry: SavedViewport, cap?: number): Record<string, SavedViewport>;
+/** Time-based resume delay after user pan, keystroke, or selection (ms). */
+export declare const FOLLOW_WORK_RESUME_MS = 8000;
+/** Quiet gap after which a coalesced agent placement burst resets (ms). */
+export declare const FOLLOW_WORK_IDLE_RESET_MS = 4000;
+/** Attribution attached to server/daemon canvas deltas for Follow the work. */
+export interface CanvasMutationActor {
+    readonly kind: "user" | "agent" | "goal";
+    readonly accountId?: string | null | undefined;
+    readonly sessionId?: string | null | undefined;
+    readonly goalId?: string | null | undefined;
+}
+/**
+ * Decide whether a canvas mutation should trigger Follow the work (OS1 ADR 0321 JG1-D).
+ *
+ * Only live newly inserted visible non-ink/non-status-card items authored by the
+ * viewer's own `agent` or `goal` qualify. Human edits, other accounts' agents,
+ * updates to existing items, and mount/reconnect replays never move the camera.
+ */
+export declare function shouldFollowCanvasActor(actor: CanvasMutationActor | null | undefined, currentAccountId: string | null | undefined, opts?: {
+    isLiveDelta?: boolean;
+    isNewInsertion?: boolean;
+    isExcludedKind?: boolean;
+}): boolean;
+/** Pure coalescing & pause state for Follow the work (OS1 ADR 0321 JG1-D). */
+export interface FollowWorkState {
+    readonly burstBoxes: readonly WorldBox[];
+    readonly lastPlacementAt: number | null;
+    readonly pausedUntil: number | null;
+}
+/** Initial idle state for Follow the work. */
+export declare function createFollowWorkState(): FollowWorkState;
+/** Pause following for `resumeMs` (default 8s) after user pan, keystroke, or selection. */
+export declare function pauseFollowWork(state: FollowWorkState, nowMs: number, resumeMs?: number): FollowWorkState;
+/**
+ * Record newly placed agent boxes into the current burst. If the previous burst
+ * has been quiet longer than `idleResetMs`, starts a fresh burst.
+ */
+export declare function recordAgentPlacement(state: FollowWorkState, boxes: readonly WorldBox[], nowMs: number, idleResetMs?: number): FollowWorkState;
+/** Compute the union bounding box of a non-empty list of world boxes. */
+export declare function unionWorldBoxes(boxes: readonly WorldBox[]): WorldBox | null;
+/**
+ * Consume the pending Follow-the-work target once unpaused.
+ * Returns `{ target: null, state }` while paused or when no new burst is queued.
+ */
+export declare function consumeFollowWorkTarget(state: FollowWorkState, nowMs: number): {
+    target: WorldBox | null;
+    state: FollowWorkState;
+};
 export {};

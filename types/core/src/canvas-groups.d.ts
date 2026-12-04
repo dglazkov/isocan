@@ -37,7 +37,7 @@ export declare function groupWrapAction(canvas: CanvasContents, creation: import
     kind: "create";
 }>;
 /** Each selected root leaves one level, even when roots start under different parents. */
-export declare function groupRemoveAction(canvas: CanvasContents, itemIds: readonly string[], toRoot?: boolean): Extract<GroupAction, {
+export declare function groupRemoveAction(canvas: CanvasContents, itemIds: readonly string[], toRoot?: boolean, placeOutside?: boolean): Extract<GroupAction, {
     kind: "remove";
 }>;
 /** Deterministic subtree order gives clients the same recursive selection and context. */

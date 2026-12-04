@@ -194,10 +194,36 @@ export type BesideSide = "left" | "right" | "above" | "below";
 export declare function besideBox(moving: {
     width: number;
     height: number;
-}, anchor: Box, side: BesideSide, gap?: number): {
+}, anchor: Box, side: BesideSide, gap?: number, opts?: {
+    movingKind?: string;
+    anchorKind?: string;
+}): {
     x: number;
     y: number;
 };
 /** Is this one of the four sides, said out loud? The guard a tool call's
  *  free-text argument has to pass before it means anything. */
 export declare function isBesideSide(value: unknown): value is BesideSide;
+/** Result of planning collision-aware positions for members removed from surviving groups. */
+interface RemovedMemberPlacementPlan {
+    positions: Map<string, {
+        x: number;
+        y: number;
+    }>;
+    movedOutsideIds: string[];
+    keptPlaceIds: string[];
+}
+/**
+ * Collision-aware placement for members removed from **surviving** donor groups
+ * (OS1 `0f3c842e`): donor groups that still have remaining children have already
+ * been refitted, and freed member clusters are placed just outside their donor
+ * (preferring right, then below, then left, then above, honoring gap + label room,
+ * with `nearestFreeSpot` fallback). Members whose donor group dissolved or emptied
+ * stay in place.
+ */
+export declare function planRemovedMemberPlacement(canvas: CanvasContents, donorByRoot: ReadonlyMap<string, string>, freedIds: readonly string[], opts?: {
+    gap?: number;
+}): RemovedMemberPlacementPlan;
+/** Plain-English summary matching whether freed members moved outside surviving donors (OS1 `7292a0e6`). */
+export declare function formatRemovePlacementNote(movedOutsideCount: number, keptPlaceCount: number): string;
+export {};

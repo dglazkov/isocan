@@ -125,6 +125,7 @@ export type GroupAction = {
     kind: "remove";
     itemIds: string[];
     toRoot?: boolean;
+    placeOutside?: boolean;
 } | {
     kind: "ungroup";
     itemIds: string[];

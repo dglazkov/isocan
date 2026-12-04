@@ -44,7 +44,7 @@
  * purpose (`server/src/judgment.ts`).
  */
 /** What a call is for. One role per kind of spend, not per spender. */
-export declare const MODEL_ROLES: readonly ["chat", "utility", "embedding", "image", "video", "music", "tts", "live", "transcribe", "judge", "summary", "text"];
+export declare const MODEL_ROLES: readonly ["chat", "utility", "fastText", "decisions", "embedding", "image", "video", "music", "tts", "live", "transcribe", "judge", "summary", "text"];
 /** Union of spend-role keys declared in `MODEL_ROLES`. */
 export type ModelRole = (typeof MODEL_ROLES)[number];
 /** Who serves an id — the routing key for every server path, and whose key pays. */
@@ -107,12 +107,21 @@ interface ModelForOptions {
     keys?: Readonly<Partial<Record<ModelProvider, boolean>>>;
 }
 /**
+ * Silent request-time remaps for retired or 404 preview checkpoints (OS1 ADR 0341).
+ * Stored user settings keep their original value; resolution remaps transparently.
+ */
+export declare const RETIRED_MODEL_ALIASES: Readonly<Record<string, string>>;
+/** Resolve a retired model id to its live replacement, or return the trimmed id unchanged. */
+export declare function resolveRetiredModelAlias(id: string): string;
+/**
  * **The id a role asks for, now.** Per-account `userSettings` when present
  * (OS1 ADR 0329), else `ISOCAN_MODEL_<ROLE>`, else the role's older variable
  * (`legacyEnv`), else the manifest's default. With `keys`, a default whose
  * provider has no key steps down the fallbacks to the first whose provider
- * does — never past a user or environment override. Pure: the environment and
- * settings are arguments, and absent them the answer is the manifest's.
+ * does — never past a user or environment override. Retired model ids remap
+ * silently at request time without mutating stored settings (OS1 ADR 0341).
+ * Pure: the environment and settings are arguments, and absent them the
+ * answer is the manifest's.
  */
 export declare function modelFor(role: ModelRole, opts?: ModelForOptions): ResolvedModel;
 /**
