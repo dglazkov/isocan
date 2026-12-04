@@ -142,7 +142,7 @@ it("distinguishes known absence from denied inherited authority and preserves it
   const f = await designReviewFixture(true); fixture = f;
   await f.agentCanvas.remove(f.system.id);
   expect((await f.agentCanvas.designCraft(f.requestId, "new-work")).governing.status).toBe("none");
-  const libraryId = newCanvasId(); await f.client.sendOp(null, f.agent.actor, { type: "project.create", canvasId: libraryId, title: "Acme craft library" });
+  const libraryId = newCanvasId(); await f.client.sendOp(null, f.person.actor, { type: "project.create", canvasId: libraryId, title: "Acme craft library" });
   const library = new CanvasHandle(f.agent, (await f.client.snapshot(libraryId)).project);
   await library.add({ title: "Acme inherited system", content: auditDesign(), mime: "text/markdown", filename: "DESIGN.md", properties: designSystemProperties() });
   await f.agentCanvas.add({ title: "Acme inherited link", content: f.base, mime: "text/plain", properties: { ...canvasItemOf(f.base, libraryId).properties, memory: "inherit" } });

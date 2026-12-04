@@ -33,7 +33,7 @@ const read = (rel: string) => readFileSync(fileURLToPath(new URL(rel, import.met
 describe("only an owner may change sharing or publication", () => {
   const dialog = read("../src/components/ShareDialog.tsx");
   const http = read("../../server/src/http.ts");
-  const ownerCheck = /atLeast\(await heldRung\(desk, snapshot\.project, req\.badge!, actorId \?\? null, await engine\.actorJoins\(\)\), "own"\)/g;
+  const ownerCheck = /atLeast\(await heldRung\(desk, snapshot\.project, req\.badge!, actorId \?\? null, await engine\.actorJoins\(\)(?:, await engine\.actorKinds\(\))?\), "own"\)/g;
 
   it("is refused by the daemon, not merely hidden by the app", () => {
     // Both writes — the POST that invites or sets the link, and the DELETE

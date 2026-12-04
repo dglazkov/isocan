@@ -183,8 +183,8 @@ describe("@isocan/memory against real daemon", () => {
     const daemon = await boot(home);
     const base = daemonBase(daemon);
 
-    const alice = await mintEditor(base, "test:acme-alice", "Alice");
-    const bob = await mintEditor(base, "test:acme-bob", "Bob");
+    const alice = await mintEditor(base, "home:acme-alice", "Alice");
+    const bob = await mintEditor(base, "home:acme-bob", "Bob");
 
     const sharedCanvasId = await createCanvas(base, alice.badge, alice.actor, "Acme Launch");
     const aboutAliceId = await createCanvas(base, alice.badge, alice.actor, "About you (Alice)");
@@ -406,8 +406,8 @@ describe("@isocan/memory against real daemon", () => {
     const daemon = await boot(home);
     const base = daemonBase(daemon);
 
-    const alice = await mintEditor(base, "test:acme-forget-alice", "Alice");
-    const bob = await mintEditor(base, "test:acme-forget-bob", "Bob");
+    const alice = await mintEditor(base, "home:acme-forget-alice", "Alice");
+    const bob = await mintEditor(base, "home:acme-forget-bob", "Bob");
 
     const sharedCanvasId = await createCanvas(base, alice.badge, alice.actor, "Acme Forget Shared");
     const aboutAliceId = await createCanvas(base, alice.badge, alice.actor, "About you (Alice)");

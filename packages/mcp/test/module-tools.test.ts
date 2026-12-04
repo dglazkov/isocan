@@ -67,9 +67,12 @@ beforeEach(async () => {
   cwdBefore = process.cwd();
   process.chdir(work);
   const client = new DaemonClient(base, home);
+  const owner = (await client.claimActor({ type: "actor.claim", sessionKey: "home:owner", name: "Acme Person" })).envelope.actor;
   await client.claimActor({ type: "actor.claim", sessionKey: "mcp:ambient", name: "Acme Owner" });
   await client.claimActor({ type: "actor.claim", sessionKey: "mcp:conversation-a", name: "Cedar" });
   ambient = await connect({ port, identity: { session: "ambient", harness: "mcp" } });
+  const canvasId = newCanvasId();
+  await ambient.ctx.client.sendOp(null, owner, { type: "project.create", canvasId, title: "Acme board" });
 });
 
 afterEach(async () => {
@@ -102,8 +105,7 @@ function payload(result: unknown): Record<string, unknown> {
 }
 
 async function aCanvas(): Promise<string> {
-  const canvasId = newCanvasId();
-  await ambient.ctx.client.sendOp(null, ambient.actor, { type: "project.create", canvasId, title: "Acme board" });
+const canvasId = ambient.ctx.binding?.canvasId ?? (await ambient.canvas()).id;
   return canvasId;
 }
 

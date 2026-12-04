@@ -86,7 +86,7 @@ async function mintEditor(base: string): Promise<{ badge: StoredBadge; actor: Ac
     body: JSON.stringify({
       canvasId: null,
       actor: { id: "", name: "Acme Clipper" },
-      op: { type: "actor.claim", sessionKey: "test:acme-clip", name: "Acme Clipper" },
+      op: { type: "actor.claim", sessionKey: "home:acme-clip", name: "Acme Clipper" },
     }),
   });
   expect(claimRes.status).toBe(200);

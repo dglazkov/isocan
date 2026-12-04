@@ -57,7 +57,7 @@ async function setupDaemonCanvas() {
   const client = new DaemonClient(base, home);
   const humanClaim = await client.claimActor({
     type: "actor.claim",
-    sessionKey: `test:human:${Date.now()}`,
+    sessionKey: `home:human:${Date.now()}`,
     name: "Alex",
   });
   const houseClaim = await client.claimActor({

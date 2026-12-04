@@ -85,7 +85,7 @@ describe("the terminal has the same desk", () => {
     const desk = cli.slice(cli.indexOf('.command("desk <name...>")'), cli.indexOf('.command("end [note...]")'));
     expect(desk).toContain("properties: { [DESK_OF_PROP]: sprint.id }");
     expect(desk).toContain("g.subject === LINK");
-    expect(desk).toContain("revokeGrant(canvasId, link.id)");
+    expect(desk).toContain("revokeGrant(canvasId, link.id");
     expect(desk).toContain("mintPass(canvasId)");
     expect(desk).toContain("canvasUrlWithPass(origin, canvasId, token)");
   });

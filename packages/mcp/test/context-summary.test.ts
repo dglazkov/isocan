@@ -33,8 +33,8 @@ it("reads live local/inherited layers without leaking private memory or unadmitt
   const base = `http://127.0.0.1:${typeof address === "object" && address ? address.port : 0}`;
   const routes = new DaemonClient(base, home);
   const otherRoutes = new DaemonClient(base, otherHome);
-  const owner = (await routes.claimActor({ type: "actor.claim", sessionKey: "test:owner", name: "Acme Owner" })).envelope.actor;
-  const stranger = (await otherRoutes.claimActor({ type: "actor.claim", sessionKey: "test:private", name: "Acme Other" })).envelope.actor;
+  const owner = (await routes.claimActor({ type: "actor.claim", sessionKey: "home:owner", name: "Acme Owner" })).envelope.actor;
+  const stranger = (await otherRoutes.claimActor({ type: "actor.claim", sessionKey: "home:private", name: "Acme Other" })).envelope.actor;
   const make = async (client: DaemonClient, actor: Actor, title: string) => {
     const id = newCanvasId();
     await client.sendOp(null, actor, { type: "project.create", canvasId: id, title, groupMode: "groups" });

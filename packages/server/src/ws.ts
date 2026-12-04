@@ -28,6 +28,7 @@ import {
   atLeast,
   narrowed,
   newId,
+  ownerOf,
   staleClientRefusal,
   WS_BAD_ORIGIN,
   WS_NO_BADGE,
@@ -48,7 +49,7 @@ import { supportsQuestionnaires } from "@isocan/core";
 import { supportsDesignRequests } from "@isocan/core";
 import { DesignRequestClientError, designRequestOperation } from "./design-request-capability.ts";
 import type { Desk } from "./desk.ts";
-import { admissionIn, admittingGrant, heldCapability } from "./grants.ts";
+import { admissionIn, admittingGrant, heldCapability, heldRung } from "./grants.ts";
 import { ensureProxyAttestation, resolveProxyPrincipal, type ProxyAuthConfig } from "./attest.ts";
 import {
   isSecureRequest,
@@ -678,33 +679,43 @@ export function attachWebSockets(
       return { code: WS_NOT_ADMITTED, reason: REFUSED };
     }
     let capability: Capability = "edit";
-    if (canvasId && !admissionIn(badge, canvasId)) {
+    if (canvasId) {
       // The snapshot first, for the creator's floor: a canvas that is not
       // here at all falls through to `handleConnection`, which closes 4404.
       // A replica dialling a canvas its home has deleted takes this path,
       // and 4404 is what makes it stop dialling.
       const snapshot = await engine.getSnapshot(canvasId).catch(() => null);
-      const answer = snapshot
-        ? await admittingGrant(desk, canvasId, badge, snapshot.project.createdBy.id)
-        : null;
-      if (answer) {
-        // Provenance is revocation's grip: the grant that actually admitted
-        // this socket (or the creator's floor), so phase 9's sweep can find
-        // it. The capability rides with it (#88), because the door test
-        // short-circuits on the admission ever after.
-        capability = answer.capability;
-        await desk.admit(badge.badgeId, canvasId, answer.provenance, capability);
-      } else if (snapshot) {
-        return { code: WS_NOT_ADMITTED, reason: "not admitted" };
+      const [joined, kinds] = snapshot
+        ? await Promise.all([engine.actorJoins(), engine.actorKinds()])
+        : [undefined, undefined];
+      const ownership = snapshot ? { joined, kinds } : undefined;
+      if (!admissionIn(badge, canvasId)) {
+        const answer = snapshot
+          ? await admittingGrant(desk, canvasId, badge, snapshot.project.createdBy.id, desk, "entry", ownership)
+          : null;
+        if (answer) {
+          // Provenance is revocation's grip: the grant that actually admitted
+          // this socket (or the creator's floor), so phase 9's sweep can find
+          // it. The capability rides with it (#88), because the door test
+          // short-circuits on the admission ever after.
+          capability = answer.capability;
+          await desk.admit(badge.badgeId, canvasId, answer.provenance, capability);
+        } else if (snapshot) {
+          return { code: WS_NOT_ADMITTED, reason: "not admitted" };
+        }
+      } else {
+        // Already admitted — the same re-ask an admission below edit gets at
+        // the HTTP door, so a socket opened after proving an email connects as
+        // the editor the invitation makes them (see `heldCapability`).
+        capability =
+          (await heldCapability(desk, canvasId, badge, snapshot?.project.createdBy.id ?? null, ownership)) ??
+          "edit";
       }
-    } else if (canvasId) {
-      // Already admitted — the same re-ask an admission below edit gets at
-      // the HTTP door, so a socket opened after proving an email connects as
-      // the editor the invitation makes them (see `heldCapability`).
-      const snapshot = await engine.getSnapshot(canvasId).catch(() => null);
-      capability =
-        (await heldCapability(desk, canvasId, badge, snapshot?.project.createdBy.id ?? null)) ??
-        "edit";
+      if (snapshot && !atLeast(capability, "own") && kinds?.[ownerOf(snapshot.project, joined)] === "agent") {
+        if (await heldRung(desk, snapshot.project, badge, null, joined, kinds) === "own") {
+          capability = "own";
+        }
+      }
     }
     return { badgeId: badge.badgeId, bearer: presented?.carrier === "bearer", capability };
   }

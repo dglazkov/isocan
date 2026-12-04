@@ -71,7 +71,7 @@ it("retains lost-ack intent, refuses stale metadata before upload, and keeps acc
 
 it("opens and reconciles inherited bytes through policy-bearing actual reads and writes, retaining exemption independently", async () => {
   const f = fixture = await questionnaireFixture(), libraryId = newCanvasId();
-  await f.client.sendOp(null, f.agent.actor, { type: "project.create", canvasId: libraryId, title: "Acme library" });
+  await f.client.sendOp(null, f.person.actor, { type: "project.create", canvasId: libraryId, title: "Acme library" });
   const library = new CanvasHandle(f.agent, (await f.client.snapshot(libraryId)).project);
   const item = await library.add({ title: "Acme inherited system", content: auditDesign("Acme library"), mime: "text/markdown", filename: "DESIGN.md", properties: designSystemProperties() });
   await f.agentCanvas.add({ title: "Acme library source", content: f.base, mime: "text/plain", properties: { ...canvasItemOf(f.base, libraryId).properties, memory: "inherit" } });

@@ -880,6 +880,17 @@ export function personRequired(name: string): string {
   );
 }
 
+/** Refusal code when an agent actor attempts to create/own a canvas, space, or group. */
+export const AGENT_OWNER = "agent-owner";
+
+/** Refusal message when an agent actor attempts to create/own a canvas, space, or group. */
+export function agentOwnerMessage(noun: "canvas" | "space" | "group", name: string): string {
+  return (
+    `${name} is recorded at this home as an agent, and an agent cannot own a ${noun}. ` +
+    "Create it as your person (`isocan identity --home --name \"Your Name\"` in your terminal, or in the web app)."
+  );
+}
+
 /** The actors folded into others, old id → new id — the wire shape. */
 export function actorJoins(registry: ActorRegistry): ActorJoins {
   return { ...(registry.joined ?? {}) };

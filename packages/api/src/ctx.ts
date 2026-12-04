@@ -25,6 +25,7 @@ import {
   requireIdentity,
   resolveExplicitIdentity,
   resolveIdentity,
+  resolveOwnerActor,
   reclaimIdentity,
   retireStrandedIdentities,
   type ExplicitIdentity,
@@ -808,7 +809,8 @@ function refuseOfflineBirth(binding: DirBinding): void {
  */
 async function materializeBinding(ctx: Ctx, binding: DirBinding): Promise<Canvas> {
   const title = binding.title ?? path.basename(binding.root);
-  await ctx.client.sendOp(null, ctx.actor, {
+  const owner = await resolveOwnerActor(ctx.client, ctx.home, ctx.actor);
+  await ctx.client.sendOp(null, owner, {
     type: "project.create",
     canvasId: binding.canvasId,
     title,
@@ -843,9 +845,10 @@ async function bindFresh(ctx: Ctx): Promise<Canvas | null> {
   // byte what it was.
   const birth = ctx.birthHome;
   const markerHome = birth ?? (ctx.client.direct ? ctx.client.base : null);
+  const owner = await resolveOwnerActor(ctx.client, ctx.home, ctx.actor);
   await ctx.client.sendOp(
     null,
-    ctx.actor,
+    owner,
     { type: "project.create", canvasId, title },
     undefined,
     birth ?? undefined,
@@ -905,9 +908,10 @@ export async function ensureDirBinding(
     // marker's id could be minted a second time locally.
     refuseOfflineBirth(binding);
     const title = binding.title ?? path.basename(binding.root);
+    const owner = await resolveOwnerActor(client, home, actor);
     await client.sendOp(
       null,
-      actor,
+      owner,
       { type: "project.create", canvasId: binding.canvasId, title },
       undefined,
       birthHome ?? undefined,
@@ -923,9 +927,10 @@ export async function ensureDirBinding(
   if (!root) return null;
   const canvasId = newCanvasId();
   const title = path.basename(root);
+  const owner = await resolveOwnerActor(client, home, actor);
   await client.sendOp(
     null,
-    actor,
+    owner,
     { type: "project.create", canvasId, title },
     undefined,
     birthHome ?? undefined,

@@ -85,7 +85,7 @@ function authHeaders(badge: StoredBadge, json = false): Record<string, string> {
   };
 }
 
-async function mintEditor(base: string, sessionKey = "test:acme-media-edit"): Promise<{ badge: StoredBadge; actor: Actor }> {
+async function mintEditor(base: string, sessionKey = "home:acme-media-edit"): Promise<{ badge: StoredBadge; actor: Actor }> {
   const knocked = await askTheDoor(base);
   if (!("badge" in knocked)) throw new Error(`door refused: ${knocked.refused.error}`);
   const { badge } = knocked;

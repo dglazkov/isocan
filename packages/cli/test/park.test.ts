@@ -68,6 +68,10 @@ async function run(args: string[]): Promise<{ code: number; stdout: string; stde
 beforeEach(async () => {
   home = await fs.mkdtemp(path.join(os.tmpdir(), "isocan-park-home-"));
   work = await fs.mkdtemp(path.join(os.tmpdir(), "isocan-park-work-"));
+  await fs.writeFile(
+    path.join(home, "identity.json"),
+    JSON.stringify({ id: "usr_nico", name: "Nico", createdAt: new Date().toISOString() }),
+  );
   port = await reservePort();
   // A name first: `canvas create` speaks as somebody, and an unclaimed CLI
   // has nobody to be. Then a canvas for the park to watch.

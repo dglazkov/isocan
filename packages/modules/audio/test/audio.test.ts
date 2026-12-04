@@ -90,7 +90,7 @@ function authHeaders(badge: StoredBadge, json = false): Record<string, string> {
   };
 }
 
-async function mintEditor(base: string, sessionKey = "test:acme-audio"): Promise<{ badge: StoredBadge; actor: Actor }> {
+async function mintEditor(base: string, sessionKey = "home:acme-audio"): Promise<{ badge: StoredBadge; actor: Actor }> {
   const knocked = await askTheDoor(base);
   if (!("badge" in knocked)) throw new Error(`door refused: ${knocked.refused.error}`);
   const { badge } = knocked;
@@ -382,7 +382,7 @@ describe("@isocan/audio server routes", () => {
       },
     });
     const base = daemonBase(daemon);
-    const editor = await mintEditor(base, "test:acme-audio-scrub");
+    const editor = await mintEditor(base, "home:acme-audio-scrub");
     const canvasId = await createCanvas(base, editor.badge, editor.actor);
 
     const err1 = await fetch(`${base}${AUDIO_MUSIC_ROUTE}`, {

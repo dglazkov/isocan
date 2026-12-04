@@ -240,7 +240,7 @@ describe("@isocan/model3d CLI", () => {
       body: JSON.stringify({
         canvasId: null,
         actor: { id: "", name: "Acme 3D Editor" },
-        op: { type: "actor.claim", sessionKey: "test:acme-3d", name: "Acme 3D Editor" },
+        op: { type: "actor.claim", sessionKey: "home:acme-3d", name: "Acme 3D Editor" },
       }),
     });
     const actor = ((await claimRes.json()) as { envelope: { actor: Actor } }).envelope.actor;
