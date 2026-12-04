@@ -29,7 +29,8 @@ import type {
   ServerMessage,
   WatchLogResponse,
 } from "@isocan/core";
-import { grantsRoute, VIEW_ONLY } from "@isocan/core";
+import { applyOperation, grantsRoute, invertOperation, VIEW_ONLY } from "@isocan/core";
+import { ensureLinkGrant } from "../src/grants.ts";
 import { startDaemon, type Daemon } from "../src/daemon.ts";
 import { currentSocketUrl, mintTestBadge, type TestBadge } from "./badge.ts";
 
@@ -696,5 +697,98 @@ describe("changing what the link admits to", () => {
     });
     const seen = await get(badge, `/api/projects/${CANVAS}/canvas`);
     expect(((await seen.json()) as CanvasSnapshotResponse).capability).toBeUndefined();
+  });
+});
+
+describe("agents can never own rooms, and legacy agent-owned canvases resolve to their person owner", () => {
+  it("refuses project.create, space creation, and group creation when the actor is an agent", async () => {
+    const iona = { id: "usr_iona", name: "Iona 7" };
+    const agentBadge = await stranger();
+    await agentBadge.speakAs(iona, "antigravity:conv-1");
+
+    const canvasRes = await op(agentBadge, {
+      canvasId: null,
+      actor: iona,
+      op: { type: "project.create", canvasId: "prj_agent_refused", title: "Should fail" },
+    });
+    expect(canvasRes.status).toBe(400);
+    expect(((await canvasRes.json()) as { code?: string }).code).toBe("agent-owner");
+
+    const spaceRes = await post(agentBadge, "/api/spaces", { name: "Agent Space", actorId: iona.id });
+    expect(spaceRes.status).toBe(403);
+    expect(((await spaceRes.json()) as { code?: string }).code).toBe("agent-owner");
+
+    const groupRes = await post(agentBadge, "/api/groups", { name: "Agent Group", actorId: iona.id });
+    expect(groupRes.status).toBe(403);
+    expect(((await groupRes.json()) as { code?: string }).code).toBe("agent-owner");
+  });
+
+  it("lets a person who owns a legacy agent creator hold own across badges, sockets, and link changes", async () => {
+    const iona = { id: "usr_iona", name: "Iona 7" };
+    await daemon.desk.attest(owner.badgeId, {
+      attribute: "email:priya@acme.test",
+      verifiedVia: "proxy",
+      at: new Date().toISOString(),
+    });
+    await owner.speakAs(iona, "antigravity:conv-1");
+
+    // Seed a legacy canvas already on disk whose createdBy is the agent Iona 7.
+    const birthOp = { type: "project.create" as const, canvasId: CANVAS, title: "Legacy Agent Board" };
+    const envelope = { id: "op_legacy_birth", canvasId: null, actor: iona, ts: new Date().toISOString(), op: birthOp };
+    const state = applyOperation(null, envelope)!;
+    await daemon.store.createCanvasDir(CANVAS);
+    await daemon.store.appendLog(CANVAS, { seq: 1, envelope, inverse: invertOperation(null, birthOp) });
+    await daemon.store.saveSnapshot(CANVAS, state, 1);
+    await ensureLinkGrant(daemon.desk, CANVAS, owner.badgeId);
+
+    // Priya opens the canvas from a separate browser cookie badge claiming Priya + her email.
+    const browser = await stranger();
+    await daemon.desk.attest(browser.badgeId, {
+      attribute: "email:priya@acme.test",
+      verifiedVia: "magic-link",
+      at: new Date().toISOString(),
+    });
+    await browser.speakAs(priya, "web:browser-1");
+
+    const snapRes = await get(browser, `/api/projects/${CANVAS}/canvas`);
+    expect(snapRes.status).toBe(200);
+    expect(((await snapRes.json()) as CanvasSnapshotResponse).capability).toBe("own");
+
+    const hello = await new Promise<ServerMessage>((resolve, reject) => {
+      const ws = new WebSocket(currentSocketUrl(`${base.replace("http:", "ws:")}/ws?canvasId=${CANVAS}`), {
+        headers: browser.headers,
+      });
+      ws.on("error", reject);
+      ws.on("message", (data) => {
+        resolve(JSON.parse(String(data)) as ServerMessage);
+        ws.close();
+      });
+    });
+    expect(hello.type).toBe("snapshot");
+    if (hello.type === "snapshot") expect(hello.capability).toBe("own");
+
+    // Lowering the link to read-only must keep Priya at own, never sweep her down to read.
+    const lowered = await post(browser, grantsRoute(CANVAS), { subject: "link", capability: "read", actorId: priya.id });
+    expect(lowered.status).toBe(200);
+    expect(((await (await get(browser, `/api/projects/${CANVAS}/canvas`)).json()) as CanvasSnapshotResponse).capability).toBe("own");
+    expect((await rename(browser)).status).toBe(200);
+
+    // Granting Priya's email `own` is not blocked as redundant by namesTheCreator
+    // (reaches attester check rather than returning bad-grant).
+    const granted = await post(owner, grantsRoute(CANVAS), {
+      subject: "email:priya@acme.test",
+      capability: "own",
+      actorId: priya.id,
+    });
+    expect(granted.status).toBe(400);
+    expect(((await granted.json()) as { code?: string }).code).toBe("no-attester");
+
+    // Turning the link off works from Priya's browser badge.
+    const link = (await grantsOf(browser)).find((g) => g.subject === "link")!;
+    const off = await fetch(`${base}${grantsRoute(CANVAS)}/${link.id}?actorId=${priya.id}`, {
+      method: "DELETE",
+      headers: browser.headers,
+    });
+    expect(off.status).toBe(200);
   });
 });

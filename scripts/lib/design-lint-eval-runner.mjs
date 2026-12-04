@@ -155,10 +155,10 @@ export async function createEvalHost(task) {
   const close = async () => { daemon.app.server.closeAllConnections(); await daemon.close(); await rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); };
   try {
     const client = new DaemonClient(`http://127.0.0.1:${daemon.app.server.address().port}`, home);
-    const session = "acme:design-eval";
+    const session = "home:design-eval";
     await client.claimActor({ type: "actor.claim", sessionKey: session, name: "Acme Evaluation" });
     const actor = (await client.actorBindings([session]))[0].actor;
-    const ctx = { client, actor, home, harness: "acme", birthHome: null, binding: null, homeOf: async () => null, homes: async () => ({ birth: null, links: [], rows: {}, legacy: false, rowFor: () => null }) };
+    const ctx = { client, actor, home, harness: null, birthHome: null, binding: null, homeOf: async () => null, homes: async () => ({ birth: null, links: [], rows: {}, legacy: false, rowFor: () => null }) };
     const id = core.newCanvasId();
     await client.sendOp(null, actor, { type: "project.create", canvasId: id, title: "Acme evaluation", groupMode: "groups" });
     const canvas = new CanvasHandle(ctx, (await client.snapshot(id)).project);

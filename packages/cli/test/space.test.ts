@@ -349,8 +349,7 @@ describe("isocan space", () => {
 
 it("inbox uses the remote home's addressed comments and marks without writing on read", async () => {
   const canvasId = await bornCanvas();
-  const snapshot = await homeDaemon.engine.getSnapshot(canvasId);
-  const recipient = snapshot.project.createdBy;
+  const recipient = JSON.parse((await cli("whoami", "--json")).stdout) as { id: string; name: string };
   const author = await mintTestBadge(homeBase);
   await author.speakAs(jordan);
   const response = await fetch(`${homeBase}/api/ops`, {
@@ -372,7 +371,7 @@ it("inbox uses the remote home's addressed comments and marks without writing on
 
 it("seen --mark reaches each addressed home before the CLI inbox reads it on a mixed rig", async () => {
   const firstId = await bornCanvas();
-  const recipient = (await homeDaemon.engine.getSnapshot(firstId)).project.createdBy;
+  const recipient = JSON.parse((await cli("whoami", "--json")).stdout) as { id: string; name: string };
   const secondDir = await fs.mkdtemp(path.join(os.tmpdir(), "isocan-inbox-second-home-"));
   const second = await startDaemon({ port: 0, home: secondDir, birthHome: null });
   const secondBase = baseOf(second);

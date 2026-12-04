@@ -126,9 +126,25 @@ describe("two parties, two identity slots", () => {
     await isocan(claude("s-1"), "canvas", "create", "Agent Canvas");
     await isocan({}, "canvas", "create", "Human Canvas");
 
-    const by = Object.fromEntries((await canvases()).map((p) => [p.title, p.createdBy.name]));
-    expect(by["Agent Canvas"]).toBe("Isaac");
+    // Canvas ownership always resolves to the person, never the agent.
+    const list = await canvases();
+    const by = Object.fromEntries(list.map((p) => [p.title, p.createdBy.name]));
+    expect(by["Agent Canvas"]).toBe("Nico");
     expect(by["Human Canvas"]).toBe("Nico");
+
+    // Canvas ops with a session still belong to Isaac; without one, to Nico.
+    const agentCanvas = list.find((p) => p.title === "Agent Canvas")!;
+    const humanCanvas = list.find((p) => p.title === "Human Canvas")!;
+    await isocan(claude("s-1"), "comment", "add", "from isaac", "--at", "0,0", "--canvas", agentCanvas.id);
+    await isocan({}, "comment", "add", "from nico", "--at", "0,0", "--canvas", humanCanvas.id);
+    const authorsOf = async (id: string) =>
+      Object.values(
+        ((await fetch(`${base}/api/projects/${id}/canvas`, { headers: badge.headers }).then((r) =>
+          r.json(),
+        )) as { canvas: { threads: Record<string, { createdBy: { name: string } }> } }).canvas.threads,
+      ).map((t) => t.createdBy.name);
+    expect(await authorsOf(agentCanvas.id)).toEqual(["Isaac"]);
+    expect(await authorsOf(humanCanvas.id)).toEqual(["Nico"]);
   });
 
   it("--new makes you a different person instead of renaming this one", async () => {

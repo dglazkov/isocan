@@ -97,6 +97,7 @@ describe("the handshake binds a directory to its canvas", () => {
     expect(listed).toHaveLength(1);
     expect(listed[0]!.id).toBe(bound.projectId);
     expect(listed[0]!.title).toBe(path.basename(work));
+    expect(listed[0]!.createdBy.id).toBe(nico.id);
     // The roster remembers where the canvas's directory lives.
     const roster = JSON.parse(await fs.readFile(path.join(home, "dirs.json"), "utf8")) as Record<
       string,

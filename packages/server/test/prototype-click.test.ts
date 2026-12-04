@@ -72,8 +72,8 @@ beforeEach(async () => {
   await agent.speakAs(percy, "claude-code:s-1");
   const made = await fetch(`${base}/api/ops`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...agent.headers },
-    body: JSON.stringify({ canvasId: null, actor: percy, op: { type: "project.create", canvasId: CANVAS, title: "Acme Prototype" } }),
+    headers: { "Content-Type": "application/json", ...person.headers },
+    body: JSON.stringify({ canvasId: null, actor: priya, op: { type: "project.create", canvasId: CANVAS, title: "Acme Prototype" } }),
   });
   if (!made.ok) throw new Error(await made.text());
   await fetch(`${base}${grantsRoute(CANVAS)}`, {

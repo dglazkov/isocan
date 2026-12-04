@@ -57,7 +57,7 @@ export async function mintTestBadge(base: string): Promise<TestBadge> {
     badgeId: door.badgeId,
     token,
     headers,
-    async speakAs(actor, sessionKey = `test:${actor.id}`) {
+    async speakAs(actor, sessionKey = `home:${actor.id}`) {
       const claimed = await fetch(`${base}/api/ops`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...headers },

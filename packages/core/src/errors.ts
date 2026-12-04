@@ -76,6 +76,7 @@ type OpErrorCode =
    * `note`: a critic's notes, replies and reactions) and this op is above
    * it. Nothing was written; the remedy is the person who enrolled it. */
   | "beyond-ceiling"
+  | "agent-owner"
   | "bad-op";
 
 /**

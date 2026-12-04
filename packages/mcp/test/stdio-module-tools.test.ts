@@ -43,9 +43,10 @@ it("offers a loaded module's verb as <module>_<verb> over stdio and lands the ve
   const address = daemon.app.server.address();
   const port = typeof address === "object" && address ? address.port : 0;
   const routes = new DaemonClient(`http://127.0.0.1:${port}`, home);
-  const ambient = (await routes.claimActor({ type: "actor.claim", sessionKey: "test:ambient", name: "Acme Owner" })).envelope.actor;
+  const ambient = (await routes.claimActor({ type: "actor.claim", sessionKey: "test:ambient", name: "Acme Agent" })).envelope.actor;
+  const owner = (await routes.claimActor({ type: "actor.claim", sessionKey: "home:owner", name: "Acme Owner" })).envelope.actor;
   const canvas = newCanvasId();
-  await routes.sendOp(null, ambient, { type: "project.create", canvasId: canvas, title: "Acme stickers", groupMode: "groups" });
+  await routes.sendOp(null, owner, { type: "project.create", canvasId: canvas, title: "Acme stickers", groupMode: "groups" });
   const env: Record<string, string> = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
   for (const key of harnessVars) delete env[key];
   delete env.ISOCAN_DIRECT;

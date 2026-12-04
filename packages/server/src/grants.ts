@@ -30,9 +30,11 @@ import {
   narrowed,
   newId,
   NOT_ADMITTED,
-  ownerOf,
+  ownsAgent,
   resolveActor,
+  type ActorClaim,
   type ActorJoins,
+  type ActorKinds,
   RUNGS,
   VIEW_ONLY,
   WITHDRAWN,
@@ -223,6 +225,36 @@ function groupMemo(via: Pick<DoorLookup, "group">): (groupId: string) => Promise
   };
 }
 
+/** Optional registry state passed to the door and sweep so legacy agent-owned canvases resolve to their person owner. */
+export interface CreatorOwnership {
+  joined?: ActorJoins | undefined;
+  kinds?: ActorKinds | undefined;
+}
+
+async function claimsCanvasCreator(
+  desk: Desk,
+  creator: string,
+  claims: readonly ActorClaim[],
+  asActor: string | null,
+  ownership?: CreatorOwnership,
+): Promise<boolean> {
+  const joined = ownership?.joined;
+  const owner = resolveActor(joined, creator);
+  const asPerson = asActor === null ? null : resolveActor(joined, asActor);
+  if ((asPerson === null || asPerson === owner) && claimsActor(claims, owner, joined)) {
+    return true;
+  }
+  if (ownership?.kinds?.[owner] !== "agent") return false;
+  const ids = owner === creator ? [creator] : [creator, owner];
+  const holderSets = await Promise.all(ids.map((id) => desk.claimants(id)));
+  const badgeIds = [...new Set(holderSets.flat().map((held) => held.badgeId))];
+  const holders = await Promise.all(badgeIds.map((badgeId) => desk.claimsOf(badgeId)));
+  if (asPerson !== null) {
+    return claimsActor(claims, asPerson, joined) && ownsAgent(holders, asPerson, true, joined);
+  }
+  return claims.some((claim) => ownsAgent(holders, claim.actorId, true, joined));
+}
+
 export async function admittingGrant(
   desk: Desk,
   canvasId: string,
@@ -232,6 +264,7 @@ export async function admittingGrant(
   /** Discovery has no presented address, so a link cannot answer it. Bars,
    * named grants and creator floors are still judged by the same door. */
   scope: "entry" | "discovery" = "entry",
+  ownership?: CreatorOwnership,
 ): Promise<DoorAnswer | null> {
   /**
    * **Both scopes** (roles design, "Who holds what"): the canvas's rows and
@@ -267,6 +300,7 @@ export async function admittingGrant(
       break;
     }
   }
+  let matched: Grant | null = null;
   if (!barred) {
     const rung = (grant: Grant) => RUNGS.indexOf(capabilityOf(grant));
     const rows = live
@@ -274,7 +308,11 @@ export async function admittingGrant(
       .sort((a, b) => rung(b) - rung(a) || a.at.localeCompare(b.at));
     for (const grant of rows) {
       if (await subjectAdmits(grant.subject, attestations, groupOf)) {
-        return { grant, provenance: { root: "grant", grantId: grant.id }, capability: capabilityOf(grant) };
+        if (atLeast(capabilityOf(grant), "edit")) {
+          return { grant, provenance: { root: "grant", grantId: grant.id }, capability: capabilityOf(grant) };
+        }
+        matched = grant;
+        break;
       }
       // Anything else falls through, and falling through is the correct answer
       // rather than a gap: a subject nobody has proved is a row that admits
@@ -283,20 +321,22 @@ export async function admittingGrant(
       // door offers the attesters".
     }
   }
-  // The floor, asked only when a bar matched or no row did: one `claimsOf`
-  // read, off the common path where a row answers. A creator-claiming badge
-  // is admitted here whatever the bars say — the creator cannot be barred.
-  // The space's creator holds the same floor over every canvas in it (roles
-  // phase 4), under a root of its own that every sweep re-asks, because a
-  // canvas can leave a space and `created` is never re-asked.
+  // The floor, asked when a bar matched, no row matched, or the best row was
+  // below `edit` (so a creator or space creator is never swept down to `read`
+  // or `view` on a second browser): one `claimsOf` read, off the common `edit`
+  // path where a row answers. A creator-claiming badge is admitted here
+  // whatever the bars say — the creator cannot be barred.
   if (creator !== null || space !== null) {
     const claims = await desk.claimsOf(badge.badgeId);
-    if (creator !== null && claimsActor(claims, creator)) {
+    if (creator !== null && (await claimsCanvasCreator(desk, creator, claims, null, ownership))) {
       return { grant: null, provenance: { root: "created" }, capability: "own" };
     }
-    if (space !== null && claimsActor(claims, space.createdBy)) {
+    if (space !== null && claimsActor(claims, space.createdBy, ownership?.joined)) {
       return { grant: null, provenance: { root: "space", spaceId: space.id }, capability: "own" };
     }
+  }
+  if (matched) {
+    return { grant: matched, provenance: { root: "grant", grantId: matched.id }, capability: capabilityOf(matched) };
   }
   return null;
 }
@@ -437,13 +477,14 @@ export async function heldRung(
    * has never seen a join has an empty map and an unchanged answer.
    */
   joined?: ActorJoins,
+  kinds?: ActorKinds,
 ): Promise<Capability> {
   const held = capabilityIn(badge, project.id) ?? "edit";
   if (atLeast(held, "own")) return held;
-  const owner = ownerOf(project, joined);
   const claims = await desk.claimsOf(badge.badgeId);
-  const asPerson = asActor === null ? null : resolveActor(joined, asActor);
-  if ((asPerson === null || asPerson === owner) && claimsActor(claims, owner)) return "own";
+  if (await claimsCanvasCreator(desk, project.createdBy.id, claims, asActor, { joined, kinds })) {
+    return "own";
+  }
   /**
    * **The space's creator owns every canvas in it** (roles phase 4): the
    * same floor, one scope wider. Asked last and only here, so a canvas in no
@@ -573,12 +614,13 @@ export async function heldCapability(
   canvasId: string,
   badge: BadgeRecord,
   creator: string | null = null,
+  ownership?: CreatorOwnership,
 ): Promise<Capability | null> {
   const held = capabilityIn(badge, canvasId);
   if (held === null || atLeast(held, "edit")) return held;
   // A look is a ceiling until expiry, even when a pass later adds a claim.
   if (admissionIn(badge, canvasId)?.provenance.root === "operator") return held;
-  const answer = await admittingGrant(desk, canvasId, badge, creator);
+  const answer = await admittingGrant(desk, canvasId, badge, creator, desk, "entry", ownership);
   if (!answer || answer.capability === held) return held;
   await desk.reroot(badge.badgeId, canvasId, answer.provenance, answer.capability);
   badge.admissions = badge.admissions.map((a) =>

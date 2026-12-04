@@ -333,7 +333,7 @@ describe("the real verbs, driven end to end", () => {
       headers,
       body: JSON.stringify({
         canvasId: null,
-        op: { type: "actor.claim", sessionKey: "test:usr_priya", as: "usr_priya", name: "Priya" },
+        op: { type: "actor.claim", sessionKey: "home:usr_priya", as: "usr_priya", name: "Priya" },
       }),
     });
     if (!claimed.ok) throw new Error(`could not claim Priya: ${await claimed.text()}`);

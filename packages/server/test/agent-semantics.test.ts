@@ -93,7 +93,7 @@ beforeAll(async () => {
   actorHuman = (
     await client.sendOp(null, { id: "", name: "Acme Person" }, {
       type: "actor.claim",
-      sessionKey: "human:acme",
+      sessionKey: "person:acme",
       name: "Acme Person",
     })
   ).envelope.actor;
