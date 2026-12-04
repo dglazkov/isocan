@@ -440,7 +440,7 @@ nothing until accepted. `npm test` and `npm run typecheck` whole.
 
 **Status: NOT STARTED.**
 
-**Outcome:** what [#205](https://github.com/dglazkov/isocan/issues/205) found
+**Outcome:** what [#205](https://github.com/google-labs-code/isocan/issues/205) found
 missing — and, since 24 Sep 2026, where the `Judgment` interface and the
 uniform stub land in `@isocan/core`, with the vendor behind the seam reached
 through the home's judgment route wireframes phase 5 built: this is the first

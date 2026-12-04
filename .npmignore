@@ -1,4 +1,4 @@
-# Packing rules for `npm i github:dglazkov/isocan` — the repo is the package.
+# Packing rules for `npm i github:google-labs-code/isocan` — the repo is the package.
 #
 # This file exists to OVERRIDE .gitignore at pack time. `packages/web/dist` is
 # gitignored (it is a build artifact) but must ship: the install-time `prepare`

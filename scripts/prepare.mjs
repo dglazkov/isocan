@@ -8,7 +8,7 @@
  * `npm install` / `npm ci` in a checkout builds it once, here.
  *
  * **What this no longer does** (cleanup phase 4, DC-5, 27 Sep 2026). It was
- * written for `npm i -g github:dglazkov/isocan` — a git install from `main` —
+ * written for `npm i -g github:google-labs-code/isocan` — a git install from `main` —
  * which resolves only the root package's dependencies, so it ran a nested
  * `npm install --workspaces` first to put vite and React on disk, with a
  * sentinel to keep that nested install from re-entering. Installs from `main`

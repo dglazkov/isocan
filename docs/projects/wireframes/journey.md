@@ -181,7 +181,7 @@ screen still renders; only the verbs are gone.
 ---
 
 *Added 30 September 2026 ([synthesis research](../../research/2026-09-30-jev-isocan-synthesis.md),
-[#369](https://github.com/dglazkov/isocan/issues/369)): scenes 1–8 build a
+[#369](https://github.com/google-labs-code/isocan/issues/369)): scenes 1–8 build a
 flow from a vertical stack of blocks. Scenes 9–13 add multi-region desktop and
 tablet layouts, entropy-gated clarification when a root choice is split,
 surgical single-section edits and decision Q&A, schema-driven copy, and

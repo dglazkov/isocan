@@ -18,7 +18,7 @@ That is the whole list.
 ## 1. Put the skill in your directory
 
 ```sh
-npx skills add dglazkov/isocan
+npx skills add google-labs-code/isocan
 ```
 
 One file. It installs no daemon, creates no canvas, and starts nothing.
@@ -41,7 +41,7 @@ Chat panel on the left. Type there and the agent answers.
 One command does the same setup by hand:
 
 ```sh
-npx github:dglazkov/isocan#release setup
+npx github:google-labs-code/isocan#release setup
 ```
 
 It puts `isocan` on your PATH, installs the skill, starts the daemon and opens

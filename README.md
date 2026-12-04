@@ -56,7 +56,7 @@ From any directory, one command — no npm publishing involved, the repo *is*
 the package:
 
 ```sh
-npx github:dglazkov/isocan#release setup
+npx github:google-labs-code/isocan#release setup
 ```
 
 That installs the CLI's own skill where agents look for it
@@ -98,7 +98,7 @@ One word each: a **canvas** is the surface people and agents work on, and a
 Want only the skill, for an agent that will install the rest itself?
 
 ```sh
-npx skills add dglazkov/isocan
+npx skills add google-labs-code/isocan
 ```
 
 From a checkout:
@@ -964,7 +964,7 @@ That parity is a house rule with a test behind it: see AGENTS.md.
   The terminal half is the same gesture with a shell's reader in mind: from a canvas you are
   already on, `isocan pass` mints a short-lived, single-use **pass** and prints
   the whole line to paste on the other machine —
-  `npx github:dglazkov/isocan#release setup <address>#<pass>` — and that one
+  `npx github:google-labs-code/isocan#release setup <address>#<pass>` — and that one
   line joins **that canvas**: the daemon opens a link to that home, redeems the
   pass so the machine is admitted and knows whose it is, writes the marker and
   the canvas's row, and replicates it. Nothing else on the machine moves —
@@ -1369,7 +1369,7 @@ its narrow eligibility rules are part of the evaluation plan.
 npm-workspaces monorepo, source-mode TypeScript (tsx + Vite consume `.ts`
 directly). A checkout builds two things and an install runs a third: the web
 bundle, the API's declarations, and — since 18 Sep 2026 — the CLI itself.
-**What you install is a bundle.** `npm i -g github:dglazkov/isocan#release`
+**What you install is a bundle.** `npm i -g github:google-labs-code/isocan#release`
 links `packages/cli/dist/isocan.mjs`, built by `scripts/release.mjs`, so a
 command starts without tsx and without opening 297 source files; a checkout
 still runs `packages/cli/bin/isocan.js` through tsx and is unchanged. The
@@ -1530,7 +1530,7 @@ sibling: it says so once per daemon rather than on every command, `setup`
 restarts a stale one outright, and an open tab whose bundle no longer matches
 the one being served offers a reload.
 
-`npx github:dglazkov/isocan#release …` re-resolves the branch every run, so it
+`npx github:google-labs-code/isocan#release …` re-resolves the branch every run, so it
 always fetches the newest *release* — but it cannot replace a daemon an
 earlier run left behind; `isocan restart` does. From a checkout,
 `git pull && npm install`, then restart.

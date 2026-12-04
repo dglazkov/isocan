@@ -306,7 +306,7 @@ const inputs = { clean: true, head: "a".repeat(40), tree: "b".repeat(40), ...ins
   runtime: { node: "v24.22.1", npm: "11.8.0", platform: "linux", arch: "x64" }, flags: ["ci"] };
 function retryEvidence() {
   const common = { runId: "42", attempt: 1, inputs, startedAt: "2026-10-22T00:00:00Z", completedAt: "2026-10-22T00:05:01Z" };
-  return JSON.parse(JSON.stringify({ schema: 1, repository: "dglazkov/isocan", original: { runId: "42", attempt: 1, inputs },
+  return JSON.parse(JSON.stringify({ schema: 1, repository: "google-labs-code/isocan", original: { runId: "42", attempt: 1, inputs },
     candidate: { runId: "42", attempt: 2, parentAttempt: 1, inputs }, expectedStages: ["checks", "suite-1", "suite-2", "suite-3", "suite-4"],
     jobs: [{ ...common, stage: "checks", jobId: "71", conclusion: "success" },
       { ...common, stage: "suite-1", jobId: "72", conclusion: "failure", failedStep: "install", productStepsStarted: false,

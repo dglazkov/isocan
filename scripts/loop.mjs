@@ -38,7 +38,7 @@
 // Provenance. The finding format, the verbs and the rendered page are ledger's
 // (github.com/dalmaer/ledger, scripts/loop.ts and core/loop.ts at fd70d6f1,
 // the owner's), so that ledger's findings render to the same docs/LOOP.md.
-// From isocan (github.com/dglazkov/isocan, scripts/loop.mjs and
+// From isocan (github.com/google-labs-code/isocan, scripts/loop.mjs and
 // packages/core/src/loop.ts at 92bec34f7, Apache-2.0, Copyright Dimitri
 // Glazkov): the explicit -w on every call, one fetch per pull, no empty
 // triage context, the "not yet read" problem, --no-render, and the comma form

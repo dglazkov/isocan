@@ -16,7 +16,7 @@ routing, its cursors and its custody rule stay exactly where they are.
 [on-demand/design.md](../on-demand/design.md) sketched "isocannery": a
 hosted `isocan rc`, sleeping when nobody talks to it. It said the local rc
 should be built first so the remote one is a deployment and not a design.
-Issue [#210](https://github.com/dglazkov/isocan/issues/210) read the sheep
+Issue [#210](https://github.com/google-labs-code/isocan/issues/210) read the sheep
 repository against that sketch and named three shapes: a sheep as the
 cheap tier for personas, a parked rc inside a sheep, and a summons that
 calls the cell directly. It ordered them personas first, because the other

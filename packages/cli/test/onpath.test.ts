@@ -19,7 +19,7 @@ import path from "node:path";
 import { findOnPath, rootOfBin, transientDir } from "../src/onpath.ts";
 
 /**
- * The bug this file exists for (#48): `npx github:dglazkov/isocan#release
+ * The bug this file exists for (#48): `npx github:google-labs-code/isocan#release
  * setup` reported "cli already on PATH" and installed nothing, because npx
  * puts its own cache directory on PATH and `which isocan` found the copy that
  * was running. The next command, in a shell without that directory, got

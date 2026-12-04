@@ -46,7 +46,7 @@ gh repo create acme-widgets --private --source=. --remote=origin
 ## 2. Ready the directory
 
 ```sh
-npx github:dglazkov/isocan#release setup
+npx github:google-labs-code/isocan#release setup
 ```
 
 Keep the `#release` — from `main` npm installs an empty directory (#47). Setup
@@ -95,7 +95,7 @@ Everything above is the from-scratch case. Coming to a repo somebody else
 already bound is one command:
 
 ```sh
-isocan clone dglazkov/isocan          # or any URL git accepts
+isocan clone google-labs-code/isocan          # or any URL git accepts
 ```
 
 That clones, readies the directory exactly as `setup` does, and reports the

@@ -66,7 +66,7 @@ no entry in that file is local.
 ### 1. Clone and install
 
 ```sh
-git clone https://github.com/dglazkov/isocan.git
+git clone https://github.com/google-labs-code/isocan.git
 cd isocan
 npm install
 npm run build

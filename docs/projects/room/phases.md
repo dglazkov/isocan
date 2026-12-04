@@ -91,7 +91,7 @@ second by the clock.
 - **2026-09-13** — Reversed phase 0's subpath entry: `routes.ts` uses `Buffer` in its blob methods, so a room importing it fails the no-Node typecheck. The room declares its routes as an interface over core's types, `ApiError` moves to core, and nothing of `@isocan/api` is in the module's closure.
 - **2026-09-13** — `rc.test.ts` held two source-shape describes that read `main.ts`, so "passes unchanged" could not survive the move. They become behavioural tests in `room.test.ts`, where in-memory deps can force the startup window the spawned CLI could not.
 - **2026-09-13** — `RoomDeps` grew past design.md's list: `origin`, `cwd`, `whereOf`, `enrol`, and a two-stage `adapterFor`, because the face and the pointer loan sit between naming a harness and spawning it. `Room` gained `done`. design.md now lists them.
-- **2026-09-13** — Open: when an adapter's fence or spawn throws, the face stays on, its heartbeat never stops, and the session pointer is not taken back; true before the move and kept byte-for-byte. Waits on a decision about what a failed open owes the thread; [#298](https://github.com/dglazkov/isocan/issues/298).
+- **2026-09-13** — Open: when an adapter's fence or spawn throws, the face stays on, its heartbeat never stops, and the session pointer is not taken back; true before the move and kept byte-for-byte. Waits on a decision about what a failed open owes the thread; [#298](https://github.com/google-labs-code/isocan/issues/298).
 
 ## Phase 2 — The sheep over commands
 
@@ -239,7 +239,7 @@ reads `node:module` from `rc.mjs`. The boundary test and the no-Node
 typecheck still pass. `npm test`, `npm run test:deep` and
 `npm run typecheck` pass whole. Walked after it lands and CI rebuilds
 `release`: from a scratch directory, `npm install
-github:dglazkov/isocan#release`, `node -e 'import("isocan/rc")'`
+github:google-labs-code/isocan#release`, `node -e 'import("isocan/rc")'`
 exits 0, and `esbuild --bundle --platform=browser` over a one-line
 file importing `isocan/rc` exits 0 with no `node:` among the bundle's
 externals, output recorded here.
@@ -250,7 +250,7 @@ externals, output recorded here.
 
 **Walked 13 Sep 2026** against `release` at d8ec18b, from a scratch
 directory:
-- `npm install github:dglazkov/isocan#release` exits 0. The `./rc`
+- `npm install github:google-labs-code/isocan#release` exits 0. The `./rc`
   export is `{ types: ./types/rc/src/index.d.ts, browser:
   ./packages/rc/dist/index.mjs, default: ./rc.mjs }`, and the bundle
   is 143,431 bytes.

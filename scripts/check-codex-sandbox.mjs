@@ -31,7 +31,7 @@ git status --porcelain > git-status
 if git add workspace-write 2>/dev/null; then echo "protected git metadata escaped"; exit 1; fi
 curl -fsS --max-time 20 "$PROBE_DAEMON" | test "$(cat)" = synthetic-daemon
 npm view is-number@7.0.0 version --registry=https://registry.npmjs.org --fetch-timeout=20000 --fetch-retries=0 | test "$(cat)" = 7.0.0
-git -c http.version=HTTP/1.1 ls-remote https://github.com/dglazkov/isocan.git HEAD > remote-ref
+git -c http.version=HTTP/1.1 ls-remote https://github.com/google-labs-code/isocan.git HEAD > remote-ref
 test -s remote-ref
 if (printf bad > "$PROBE_OUTSIDE") 2>/dev/null; then echo 'outside write escaped'; exit 1; fi
 if curl -fsS --max-time 10 https://example.com >/dev/null 2>&1; then echo 'unlisted host escaped'; exit 1; fi

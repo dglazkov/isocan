@@ -3095,7 +3095,7 @@ Install it locally, in the directory you are working in — never `-g`, a
 global install is not importable:
 
 ```sh
-npm i github:dglazkov/isocan#release
+npm i github:google-labs-code/isocan#release
 ```
 
 That line is the answer everywhere, a readied directory included: `isocan
@@ -4117,7 +4117,7 @@ command a person pastes on the new machine, and it does the whole enrolment in
 one line:
 
 ```sh
-npx github:dglazkov/isocan#release setup https://<home>/p/<canvas>#<pass>
+npx github:google-labs-code/isocan#release setup https://<home>/p/<canvas>#<pass>
 isocan setup https://<home>/p/<canvas>          # no pass: arrive under the link grant
 ```
 

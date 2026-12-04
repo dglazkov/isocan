@@ -168,7 +168,7 @@ describe("the roadmap is derived, not written", () => {
     const card = readFileSync(file!.trim(), "utf8");
     expect(card).toMatch(/^> Generated from `main` at \[`[0-9a-f]+`\]/);
     expect(card).not.toMatch(/\]\((projects|research|verify|loop)\//);
-    expect(card).toContain("](https://github.com/dglazkov/isocan/blob/main/docs/");
+    expect(card).toContain("](https://github.com/google-labs-code/isocan/blob/main/docs/");
   }, 120_000);
 
   it("cannot make anything red: a failing publish leaves the commit hook at exit 0, and says so in its log", () => {

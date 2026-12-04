@@ -102,7 +102,7 @@ ways. Full suite and typecheck.
 
 ### Integration correction, 15 September 2026
 
-Release run [34937549827](https://github.com/dglazkov/isocan/actions/runs/34937549827)
+Release run [34937549827](https://github.com/google-labs-code/isocan/actions/runs/34937549827)
 failed on `07c493d8`: 45 unused exports exceeded the existing ceiling of 39.
 Design-partner integration independently reproduced the guard failure (46 with
 its own additions). Seven new bench implementation details had no external

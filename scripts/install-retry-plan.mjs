@@ -33,7 +33,7 @@ function currentStages() {
  * function is not an attestation verifier and never starts or authorizes work. */
 export function installRetryPlan(evidence) {
   const refuse = (reason) => ({ schema: 1, eligible: false, reason, retries: [], retainedSuccesses: [] });
-  if (!evidence || evidence.schema !== 1 || evidence.repository !== "dglazkov/isocan") return refuse("unsupported evidence");
+  if (!evidence || evidence.schema !== 1 || evidence.repository !== "google-labs-code/isocan") return refuse("unsupported evidence");
   const { original, candidate, jobs, expectedStages } = evidence;
   if (!original || !candidate || original.attempt !== 1 || candidate.attempt !== 2 ||
       !id(original.runId) || candidate.runId !== original.runId ||

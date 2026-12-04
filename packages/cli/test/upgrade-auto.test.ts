@@ -44,7 +44,7 @@ import { makeBuild } from "./builds.ts";
  */
 
 let home: string;
-const spec = "github:dglazkov/isocan#release";
+const spec = "github:google-labs-code/isocan#release";
 
 const installOf = (kind: Install["kind"]): Install => ({ kind, root: `/somewhere/${kind}` });
 

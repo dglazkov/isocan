@@ -13,7 +13,7 @@
 # limitations under the License.
 
 # Every commit on main is tested for `release` — the branch installs come
-# from (`github:dglazkov/isocan#release`). A change nobody releases is a change
+# from (`github:google-labs-code/isocan#release`). A change nobody releases is a change
 # nobody can install, and remembering to run `npm run release` by hand is a
 # thing to forget; scripts/release.mjs explains why the branch has to exist.
 name: release

@@ -40,7 +40,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const repo = path.dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
 
 /** The published spec a stranger types. `--local` replaces it with this machine's `release`. */
-export const RELEASE_SPEC = "github:dglazkov/isocan#release";
+export const RELEASE_SPEC = "github:google-labs-code/isocan#release";
 
 /** The image tag; built on first use and reused, because apt is not part of the measurement. */
 const IMAGE = "isocan-first-minute:node22";

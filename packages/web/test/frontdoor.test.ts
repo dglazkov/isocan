@@ -57,7 +57,7 @@ const priya = { id: "usr_priya", name: "Priya" };
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 
 /** The one outbound link the front page is allowed, named once. */
-const GITHUB = "https://github.com/dglazkov/isocan";
+const GITHUB = "https://github.com/google-labs-code/isocan";
 
 /**
  * The verbs the CLI actually registers, read out of its source — the same

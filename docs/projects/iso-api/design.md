@@ -116,7 +116,7 @@ walk) separable from the typed route surface.
 ## Distribution (the second comment's "let me ... what?")
 
 Same channel as the CLI: the release branch. `npm i
-github:dglazkov/isocan#release` — locally, in the agent's project, not
+github:google-labs-code/isocan#release` — locally, in the agent's project, not
 `-g` — and the root manifest gains an `exports` entry, so the import
 specifier is the package the agent already knows the name of: `isocan`.
 

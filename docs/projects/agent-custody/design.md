@@ -7,8 +7,8 @@ note: designed and built 31 Aug — no Add button without a visible rc; enrolmen
 # Agent custody
 
 Who answers for an enrolled agent, and how the home knows. Opened for
-issues [#83](https://github.com/dglazkov/isocan/issues/83) and
-[#81](https://github.com/dglazkov/isocan/issues/81); leans on mechanisms
+issues [#83](https://github.com/google-labs-code/isocan/issues/83) and
+[#81](https://github.com/google-labs-code/isocan/issues/81); leans on mechanisms
 recorded in the multiuser project's
 [identity-desk](../multiuser/identity-desk.md) (the vouch predicate, the
 sponsor rule) and [innkeeper](../multiuser/innkeeper.md) (actor custody,

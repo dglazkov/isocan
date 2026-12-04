@@ -28,7 +28,7 @@ import { reservePort } from "../../../test/ports.ts";
 /**
  * Bootstrapping through npx, and what the next command finds (#48).
  *
- * `npx github:dglazkov/isocan#release setup` runs from a cache directory npm
+ * `npx github:google-labs-code/isocan#release setup` runs from a cache directory npm
  * deletes when the command ends. Two things went wrong there: `which isocan`
  * found that copy and setup reported "already on PATH" without installing
  * anything, and the daemon it started belonged to the cache — so the CLI you

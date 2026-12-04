@@ -85,11 +85,11 @@ to declare later product work green.
 | Existing work | How this plan uses it |
 | --- | --- |
 | Questionnaire #293 | Phase 1 completes the shared protocol, attachment and lifecycle gaps identified by the research; keep the useful dock |
-| Design lint [#299](https://github.com/dglazkov/isocan/issues/299), [#300](https://github.com/dglazkov/isocan/issues/300), [#301](https://github.com/dglazkov/isocan/issues/301), [#302](https://github.com/dglazkov/isocan/issues/302) | [Design-lint phases 1–4](../design-lint/phases.md) have shipped accurate diagnostics, declarative contracts and shared repair. Phase 5 here integrates and proves them in the ordinary creation journey. Its human pilot ratings remain separate; do not create a rival auditor or duplicate issue queue |
-| Optional Tailwind adapter [#303](https://github.com/dglazkov/isocan/issues/303) | Repository-specific extension, outside the P0 critical path |
+| Design lint [#299](https://github.com/google-labs-code/isocan/issues/299), [#300](https://github.com/google-labs-code/isocan/issues/300), [#301](https://github.com/google-labs-code/isocan/issues/301), [#302](https://github.com/google-labs-code/isocan/issues/302) | [Design-lint phases 1–4](../design-lint/phases.md) have shipped accurate diagnostics, declarative contracts and shared repair. Phase 5 here integrates and proves them in the ordinary creation journey. Its human pilot ratings remain separate; do not create a rival auditor or duplicate issue queue |
+| Optional Tailwind adapter [#303](https://github.com/google-labs-code/isocan/issues/303) | Repository-specific extension, outside the P0 critical path |
 | [Context](../context/), [memory](../memory/), [canvas groups](../canvas-groups/) | Reuse authority, explicit pins, manifests, membership and undo; no second memory or workflow store |
 | [Design competition](../design-competition/phases.md) | Reuse scoped systems and safe adoption ideas. Its real distinctiveness/cost acceptance remains separate; a competition is not the default design funnel |
-| [Evals](../evals/plan.md) and [#276](https://github.com/dglazkov/isocan/issues/276) | Reuse recording and preference infrastructure, keep models fixed for the core comparison; designer/model-factor experiments remain separate |
+| [Evals](../evals/plan.md) and [#276](https://github.com/google-labs-code/isocan/issues/276) | Reuse recording and preference infrastructure, keep models fixed for the core comparison; designer/model-factor experiments remain separate |
 
 No new issues have been opened by this plan. If work is later ticketed, link
 one issue to each bounded outcome and cross-reference the existing owners.

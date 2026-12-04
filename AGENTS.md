@@ -38,7 +38,7 @@ phase whole to `main`, then goes on to the next one until a step needs a
 person. `status.sh <project>` beside it prints where a project stands and
 lints the docs' own rules. It lives under `.claude/skills/` rather than
 `.agents/skills/` on purpose: it is this repo's own workflow, and
-`npx skills add dglazkov/isocan` must hand a stranger the collaboration skill
+`npx skills add google-labs-code/isocan` must hand a stranger the collaboration skill
 and nothing else. The old `/conduct` command remains a thin forwarding
 skill at `.claude/skills/conduct/SKILL.md`; its `status.sh` path also forwards
 to the local spin script. Both names keep the same behavior and permissions.
@@ -361,7 +361,7 @@ opinion about anything.
   `scripts/switches.mjs`; which files are deep and why is `test/deep.ts`.
 - Work on `main`. Two other refs are GENERATED and neither is ever edited by
   hand: `release` is what people install from
-  (`github:dglazkov/isocan#release`) — CI rebuilds it from every commit you
+  (`github:google-labs-code/isocan#release`) — CI rebuilds it from every commit you
   push to main, and you must never advertise an install spec without the
   branch, because from `main` npm installs an empty directory (#47);
   `npm run release` does it locally when you need one before CI gets there.

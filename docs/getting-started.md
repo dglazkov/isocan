@@ -38,7 +38,7 @@ function in core and two thin callers.
 ## The first hour
 
 ```sh
-git clone https://github.com/dglazkov/isocan && cd isocan
+git clone https://github.com/google-labs-code/isocan && cd isocan
 npm install
 npm test
 ```
@@ -217,11 +217,11 @@ canvas as a named collaborator with a cursor of its own.
 to be installed first, which is the version [`how-to.md`](how-to.md) covers:
 
 ```sh
-npx skills add dglazkov/isocan
+npx skills add google-labs-code/isocan
 ```
 
 then `use isocan` as above. That command installs one file, the doorway; it
-starts no daemon and creates no canvas. `npx github:dglazkov/isocan#release
+starts no daemon and creates no canvas. `npx github:google-labs-code/isocan#release
 setup` is the same thing done by hand, for a machine with no agent in it.
 
 The CLI ships its own instructions for agents, and they describe the build you

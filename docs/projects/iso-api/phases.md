@@ -17,7 +17,7 @@ bare "phase 2" — bare numbers in existing code mean the multiuser project.
 ---
 
 **Where we are: ALL FOUR PHASES CLOSED (31 Aug 2026).** The API is
-reachable (`npm i github:dglazkov/isocan#release`, walked on a stranger
+reachable (`npm i github:google-labs-code/isocan#release`, walked on a stranger
 machine against the real branch) and discovered (`--agent-help`'s
 Scripting section, walked Scene-6 style). Journeys and design
 written 31 Aug 2026; doors settled the same day (typed library with the
@@ -263,7 +263,7 @@ this proof — the auto-upgrade project's standing lesson, inherited.
 
 **Status: CLOSED 2026-08-31.** Both proofs walked twice — worker against
 a packed release-shaped tree, conductor against the real branch after
-CI regenerated it: `npm i github:dglazkov/isocan#release` in an empty
+CI regenerated it: `npm i github:google-labs-code/isocan#release` in an empty
 directory, admission by a pass minted elsewhere, a ten-line script
 landing `itm_LsEximhBWP` on the Board at dev as the stranger's own
 actor, and tsc catching a deliberate type error against the shipped
@@ -279,7 +279,7 @@ phases once, and are not now.
 gains an `exports` entry; the entry module is the bin's own trick —
 register tsx and the workspace loader, re-export `packages/api`'s surface
 — so `import { connect } from "isocan"` works from a plain `npm i
-github:dglazkov/isocan#release`. Types arrive with the install (the
+github:google-labs-code/isocan#release`. Types arrive with the install (the
 package is TypeScript source; the editor reads it directly).
 `release.mjs` changes only if the release tree turns out not to carry
 what the entry needs — and if it does, that is a finding, because the

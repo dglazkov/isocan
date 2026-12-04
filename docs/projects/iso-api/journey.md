@@ -184,7 +184,7 @@ CLI" is true: one install line, no workspace, no checkout of this
 repository.
 
 ```sh
-npm i github:dglazkov/isocan#release
+npm i github:google-labs-code/isocan#release
 ```
 
 ```js

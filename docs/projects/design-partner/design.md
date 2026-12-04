@@ -181,9 +181,9 @@ There are three separate readings: deterministic source diagnostics, actual
 browser/task evidence, and a craft critique grounded in the brief. The UI and
 CLI must not collapse them into a single unexplained quality score.
 
-Use [#300](https://github.com/dglazkov/isocan/issues/300) for accurate HTML
-diagnostics, [#301](https://github.com/dglazkov/isocan/issues/301) for scoped
-recipe contracts, and [#302](https://github.com/dglazkov/isocan/issues/302) for
+Use [#300](https://github.com/google-labs-code/isocan/issues/300) for accurate HTML
+diagnostics, [#301](https://github.com/google-labs-code/isocan/issues/301) for scoped
+recipe contracts, and [#302](https://github.com/google-labs-code/isocan/issues/302) for
 shared delivery and repair. These remain the implementation owners; this
 project supplies the default workflow and its end-to-end acceptance.
 

@@ -212,7 +212,7 @@ export function runIsocan(args, { cwd, env, timeoutMs = 20_000 }) {
   const cli = resolveCli(env);
   if (!cli) {
     return Promise.reject(
-      new Error("the isocan CLI is not on this machine's PATH — `npm i -g github:dglazkov/isocan#release`, or set ISOCAN_CLI"),
+      new Error("the isocan CLI is not on this machine's PATH — `npm i -g github:google-labs-code/isocan#release`, or set ISOCAN_CLI"),
     );
   }
   return new Promise((resolve, reject) => {

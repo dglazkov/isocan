@@ -127,7 +127,7 @@ at isocan.io.
 **Two things that were true before launch and still are.** The wire keys renamed
 in 13.5, so **a pre-rename CLI or replica cannot WRITE to a current home** — it
 gets 426 and the upgrade command, reads still work, and Dion and Paul both need
-`npx github:dglazkov/isocan#release setup`. And phase 13.5's own unproven half —
+`npx github:google-labs-code/isocan#release setup`. And phase 13.5's own unproven half —
 that Scene 0's three steps, *run*, produce a canvas — **is now proved**, by
 phase 14 against isocan.io. `development.md` has since been walked too — that
 was 10.5's, it belonged to Paul and Dion rather than to a session, and they did
@@ -1273,7 +1273,7 @@ origin, caveat included.
 **Status: CLOSED** 2026-08-25 (`00a945e` … the commits below). **Scene 0 played
 from scratch on the real address**, and every step of it was measured by the
 conductor rather than reported. A directory with an empty `~/.isocan` beside
-it; `npx github:dglazkov/isocan#release setup` — the copy a stranger's npx
+it; `npx github:google-labs-code/isocan#release setup` — the copy a stranger's npx
 fetches, not this checkout — wrote `{"home": "https://isocan.io"}` and came
 back *"replica of https://isocan.io — ops to CLIs, pages at the home"*; a
 canvas made on that machine was born AT the home, which was confirmed from the

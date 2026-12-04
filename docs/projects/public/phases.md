@@ -75,7 +75,7 @@ bundle required: 5,055 passed across 505 files, three existing ACP/dispatch
 skips, exit 0. Workspace typecheck exited 0. The existing lifecycle and
 operator tests cover revocation races, fresh backing instances, retained
 replicas, takedown/lift, purge, bars, ended and refused callers. Release CI
-[34779381108](https://github.com/dglazkov/isocan/actions/runs/34779381108)
+[34779381108](https://github.com/google-labs-code/isocan/actions/runs/34779381108)
 passed on source commit 3e4e2bf7 and advanced the generated refs; the final
 proof-support scripts additionally passed the same local suite and graders.
 

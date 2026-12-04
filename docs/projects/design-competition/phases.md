@@ -25,7 +25,7 @@ Decided the same day: principle-first names (*Less but Better*, after Dieter
 Rams), exhibition as the default bout, and shipping on isocan.io — which is
 phase 5.5 below.
 
-The epic is [#250](https://github.com/dglazkov/isocan/issues/250); each phase
+The epic is [#250](https://github.com/google-labs-code/isocan/issues/250); each phase
 names its issue.
 
 ## Phase 0 — a bout by hand, and two numbers

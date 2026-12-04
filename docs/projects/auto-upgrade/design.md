@@ -57,7 +57,7 @@ That is the first piece of work, and it is four lines of code.
 ## 1. The oracle: your home, not GitHub
 
 The oracle is the source the CLI trusts to answer "am I current?" The obvious
-candidate is the repo: `git ls-remote https://github.com/dglazkov/isocan
+candidate is the repo: `git ls-remote https://github.com/google-labs-code/isocan
 release` — one line, no API, no rate limit, no token, over the same transport
 npm uses to install. It works, and it answers the wrong question, twice.
 

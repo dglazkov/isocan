@@ -441,7 +441,7 @@
     <p class="eyebrow">A design pattern for shared state</p>
     <h1>Isomorphic<br>Surfaces</h1>
     <p class="thesis">Two surfaces are isomorphic when everything you can do with a click you can do with a command — and neither can see a state the other can't. <mark>The guarantee doesn't live in either interface.</mark> It lives in the vocabulary they're both restricted to.</p>
-    <p class="byline">working example → <a href="https://github.com/dglazkov/isocan">isocan</a>, an infinite canvas driven from a browser and a terminal at once</p>
+    <p class="byline">working example → <a href="https://github.com/google-labs-code/isocan">isocan</a>, an infinite canvas driven from a browser and a terminal at once</p>
   </div>
 </header>
 
@@ -622,7 +622,7 @@
 <section>
   <div class="wrap">
     <h2><span class="num">06 · Working example</span>isocan</h2>
-    <p><a href="https://github.com/dglazkov/isocan">isocan</a> — short for <strong>isomorphic canvas</strong> — is an infinite canvas built to hold the claim rather than describe it. A local daemon owns the state; the web app and the <code>isocan</code> CLI are equal clients over it. Every change is a value from one set, posted to one endpoint, applied by one function that the daemon runs authoritatively and the browser runs against a replica.</p>
+    <p><a href="https://github.com/google-labs-code/isocan">isocan</a> — short for <strong>isomorphic canvas</strong> — is an infinite canvas built to hold the claim rather than describe it. A local daemon owns the state; the web app and the <code>isocan</code> CLI are equal clients over it. Every change is a value from one set, posted to one endpoint, applied by one function that the daemon runs authoritatively and the browser runs against a replica.</p>
 
     <pre><code><span class="c">// the contract, abridged — packages/core/src/ops.ts</span>
 <span class="k">export type</span> Operation =
@@ -648,7 +648,7 @@
       <ol>
         <li>
           <span class="step">Add the skill to your project.</span>
-          <code class="cmd"><span class="p">$ </span>npx skills add dglazkov/isocan</code>
+          <code class="cmd"><span class="p">$ </span>npx skills add google-labs-code/isocan</code>
         </li>
         <li>
           <span class="step">Start your agent there.</span>
@@ -686,7 +686,7 @@
 <footer>
   <div class="wrap">
     <p>this page was written, redesigned and revised on an isocan canvas — then committed as <code>docs/index.html</code></p>
-    <p style="margin-top:0.6rem">source and working example → <a href="https://github.com/dglazkov/isocan">github.com/dglazkov/isocan</a></p>
+    <p style="margin-top:0.6rem">source and working example → <a href="https://github.com/google-labs-code/isocan">github.com/google-labs-code/isocan</a></p>
   </div>
 </footer>
 

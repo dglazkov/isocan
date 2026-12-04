@@ -34,7 +34,7 @@ The rc was one canvas wide, three times over:
    therefore a **second session key on the same badge asking for a name
    already worn** — refused by the desk's name rule (`requireFree`), and
    had that passed, every later rebind would have met `otherSession` for
-   thirty minutes, which is [#89](https://github.com/dglazkov/isocan/issues/89)
+   thirty minutes, which is [#89](https://github.com/google-labs-code/isocan/issues/89)
    in another coat. The desk was right both times; the key was wrong.
 3. A summons handed the agent no canvas. The adapter's shells resolved the
    canvas from the working directory's binding, so an agent enrolled from

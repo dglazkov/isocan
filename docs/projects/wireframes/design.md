@@ -393,7 +393,7 @@ plain grey wires; `wire flesh --bars` takes content off afterwards.
 
 ### 11. Multi-region layout templates, density, and `data-wf` paths
 
-Added 30 Sep 2026 ([#369](https://github.com/dglazkov/isocan/issues/369)).
+Added 30 Sep 2026 ([#369](https://github.com/google-labs-code/isocan/issues/369)).
 Scenes 1–8 lay every screen's slots in a single vertical stack, which fits a
 375px phone screen and fails a desktop console or tablet workspace.
 

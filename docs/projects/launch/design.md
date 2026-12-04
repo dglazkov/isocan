@@ -246,10 +246,10 @@ that decides whether the whole observation design stands: if such a token
 cannot dispatch, the read-only-token argument collapses and the section has to
 be rewritten around a token that can poll.
 
-**Whose it is:** the token has to be scoped to `dglazkov/isocan`, so it is
+**Whose it is:** the token has to be scoped to `google-labs-code/isocan`, so it is
 Dimitri's to create. The whole ask, self-contained:
 
-> Make a fine-grained PAT on `dglazkov/isocan` with **Actions** permission.
+> Make a fine-grained PAT on `google-labs-code/isocan` with **Actions** permission.
 > **Look at the dropdown first** — if the only choices are *Read-only* and
 > *Read and write*, with no way to grant write without read, **that is the
 > answer** and nothing needs to be sent: the premise is not expressible, and

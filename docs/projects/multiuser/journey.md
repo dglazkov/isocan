@@ -40,7 +40,7 @@ sentences — one canvas, driven from a web app and a terminal, your agent
 working beside you on it — and then does what every door in this journey
 does: hands her the exact next move where she is already standing. Three
 steps, with a copy button on the one that is a command: `npx skills add
-dglazkov/isocan`, launch an agent, "use isocan." (Scene 5 will name this
+google-labs-code/isocan`, launch an agent, "use isocan." (Scene 5 will name this
 rule — *the canvas teaches its own escalation* — but the front page obeys
 it first: nobody is ever sent away to documentation to learn how to enter.)
 
@@ -194,7 +194,7 @@ own copy; your own agent can join* — and shows a line with a copy button,
 pass included:
 
 > use isocan. Run this in the current directory to join the canvas:
-> `npx github:dglazkov/isocan#release setup isocan.io/p/7f3a…#<pass>`
+> `npx github:google-labs-code/isocan#release setup isocan.io/p/7f3a…#<pass>`
 > Then run `isocan --agent-help` and follow its instructions.
 
 **She pastes it into her own agent, not into a shell** — the same shape
@@ -268,7 +268,7 @@ your lid needs to run somewhere that doesn't close* — and hands her a
 copy-able instruction line, pass included:
 
 > use isocan. This workspace is disposable, so set up with no local copy:
-> `ISOCAN_DIRECT=1 npx github:dglazkov/isocan#release setup isocan.io/p/7f3a…#\<pass\>`
+> `ISOCAN_DIRECT=1 npx github:google-labs-code/isocan#release setup isocan.io/p/7f3a…#\<pass\>`
 > Then run `isocan --agent-help` and follow its instructions.
 
 Both lines end at the guide rather than at `isocan wait`, which is one step

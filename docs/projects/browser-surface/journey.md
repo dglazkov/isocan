@@ -24,9 +24,9 @@ co-browsing. Three calibrations from the full docset, stated here so the
 seed and the docset agree:
 
 - **The browser-side ACP server adapter is [PROPOSED and
-  unimplemented](https://github.com/dglazkov/isocan/blob/main/packages/cli/src/acp.ts).**
+  unimplemented](https://github.com/google-labs-code/isocan/blob/main/packages/cli/src/acp.ts).**
   The census confirms the ACP 1 client in
-  [`packages/cli/src/acp.ts`](https://github.com/dglazkov/isocan/blob/main/packages/cli/src/acp.ts)
+  [`packages/cli/src/acp.ts`](https://github.com/google-labs-code/isocan/blob/main/packages/cli/src/acp.ts)
   is built (`session/new`, `session/prompt`, `session/update`,
   `session/load`, resumable sessions) — but the adapter that would vend
   browser control sessions to standing agents does not exist yet.
@@ -35,11 +35,11 @@ seed and the docset agree:
   content and cause authenticated actions through the owner's browser;
   explicit tab/action grants and revocation are separate from isocan's
   existing CHIPS badge partitioning
-  ([`packages/server/src/badges.ts:117–154`](https://github.com/dglazkov/isocan/blob/main/packages/server/src/badges.ts),
+  ([`packages/server/src/badges.ts:117–154`](https://github.com/google-labs-code/isocan/blob/main/packages/server/src/badges.ts),
   `SameSite=None; Secure; Partitioned`, built for [embed](../embed/phases.md)
   iframes).
 - **Nested canvases are already implemented** —
-  [`packages/core/src/canvasitem.ts`](https://github.com/dglazkov/isocan/blob/main/packages/core/src/canvasitem.ts)
+  [`packages/core/src/canvasitem.ts`](https://github.com/google-labs-code/isocan/blob/main/packages/core/src/canvasitem.ts)
   via `properties.kind === "canvas"` and `canvasitemOf`, partly built in the
   [inception](../inception/) project. The design extends that mechanism
   rather than inventing a fresh kind.

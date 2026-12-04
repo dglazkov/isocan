@@ -25,7 +25,7 @@
  * (`vite-plugin-pwa` and friends) is a precomputed precache manifest — every
  * hashed asset listed at build time and fetched on install. The argument
  * against is the root `package.json`'s long comment: this repo duplicates the
- * CLI's runtime deps so that `npm i -g github:dglazkov/isocan#release`
+ * CLI's runtime deps so that `npm i -g github:google-labs-code/isocan#release`
  * resolves (#47), the install is a measured 81 packages and 18.6 MiB, and a
  * dependency here is never just a dependency — it is a build-time surface, a
  * generated file in `dist`, and a thing that goes stale between the day it is
