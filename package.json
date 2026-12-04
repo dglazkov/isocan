@@ -47,11 +47,11 @@
   },
   "//": "Root dependencies are what the root's own files import \u2014 index.mjs and rc.mjs (tsx), scripts/ (ws, the MCP SDK, unified, remark-parse, css-tree, parse5), test/setup.ts (undici) \u2014 plus @types/node, the one dependency the release manifest declares (RELEASE_DEPENDENCIES in scripts/release.mjs), and @types/css-tree, which stays because dropping it makes it dev-only and `npm prune --omit=dev` would take it out of the home image. The copy of the CLI's runtime deps that used to live here served git installs from main, which install an empty directory (#47); installs come from `#release`, whose bundled CLI declares none of them (cleanup phase 4, DC-2; test/packaging.test.ts holds the rule). The workspaces themselves are deliberately NOT dependencies \u2014 bin/workspace-loader.mjs resolves them by path, because link dependencies break every reinstall. `workspaces` and `prepare` are why installs come from the release branch and not from here (#47, scripts/release.mjs).",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.30.0",
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@types/node": "^22.13.1",
     "tsx": "^4.19.2",
-    "undici": "^8.10.2",
-    "ws": "^8.18.0",
+    "undici": "^8.14.1",
+    "ws": "^8.23.1",
     "unified": "^11.0.5",
     "remark-parse": "^11.0.0",
     "css-tree": "^3.2.1",
@@ -62,10 +62,10 @@
     "esbuild": "^0.28.2",
     "@typescript-eslint/parser": "^8.68.0",
     "ajv": "^8.20.0",
-    "concurrently": "^9.1.2",
+    "concurrently": "^9.2.5",
     "eslint": "^10.9.1",
     "eslint-plugin-react-hooks": "^7.1.1",
     "typescript": "^5.7.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }
