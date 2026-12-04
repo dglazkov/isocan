@@ -49,6 +49,33 @@ export const SNAP_DEFAULT_GAP = 24;
 /** Vertical label-row height counted in default vertical spacing gaps (ADR 0257 §2.8). */
 export const LABEL_ROW_PX = 28;
 
+const LABEL_FREE_KINDS = new Set(["sticky", "text", "ink", "drawing", "group"]);
+
+/**
+ * Room an item kind owns above its card frame for its label/title strip
+ * (OS1 `0144618d`): `0` for sticky notes, free text, ink/drawings, and groups;
+ * {@link LABEL_ROW_PX} (`28 px`) for all titled cards.
+ */
+export function labelRoomForKind(kind: string | undefined): number {
+  if (!kind) return LABEL_ROW_PX;
+  return LABEL_FREE_KINDS.has(kind.trim().toLowerCase()) ? 0 : LABEL_ROW_PX;
+}
+
+/**
+ * Vertical row-to-row step gap for multi-row placements so row N+1's label
+ * strip clears row N's bottom plus `gap` without triggering `makeRoom` pushes
+ * (OS1 `32e8c15b`, `0144618d`).
+ */
+export function candidateRowGap(kind: string | undefined, gap = SNAP_DEFAULT_GAP): number {
+  return gap + labelRoomForKind(kind);
+}
+
+/** Expand a card rectangle upward by its kind's label room for collision checks. */
+export function extendedRectForKind(rect: Rect, kind?: string): Rect {
+  const above = labelRoomForKind(kind);
+  return above > 0 ? { x: rect.x, y: rect.y - above, width: rect.width, height: rect.height + above } : rect;
+}
+
 /** Convert the 6-screen-pixel snap pull to world units, clamped to `[2, 24]`. */
 export function snapThresholdWorld(zoom: number): number {
   if (!Number.isFinite(zoom) || zoom <= 0) return SNAP_MAX_WORLD;

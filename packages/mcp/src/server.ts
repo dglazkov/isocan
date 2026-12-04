@@ -15,10 +15,14 @@
  */
 
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { z } from "zod";
 import { waitForResolvedFeedback, type CanvasHandle, type ExplicitIdentity, type Home } from "@isocan/api";
 import { buildContextGraph, renderContextGraph, type Actor } from "@isocan/core";
+import { validateArgKeys } from "@isocan/core/careful";
 import { BUILT_IN_TOOLS, moduleToolName, type McpModule, type McpToolHost } from "./tools.ts";
+import { summarizeThreadsForMcp, type ThreadLike } from "./receipts.ts";
 
 /**
  * **The canvas, as tools an agent can call** (#220, phase 2).
@@ -152,11 +156,20 @@ async function canvasRead(handle: CanvasHandle, group?: string, recursive?: bool
  * it would be tested through a keyhole, and the tool list, the JSON shape and
  * the refusals are exactly the things worth asserting directly.
  */
+/** Concise 1-line MCP initialize instructions so hosts materialize `instructions.md` without Turn-1 ENOENT (OS1 `9ab79c4e`). */
+export const ISOCAN_MCP_INSTRUCTIONS =
+  "Isocan canvas server: call claim_agent first to obtain a session key and pass it on edits; run `isocan --agent-help` for canvas conventions.";
+
 export function createServer(deps: ServerDeps): McpServer {
-  const server = new McpServer({
-    name: "isocan",
-    version: deps.version ?? "0.1.0",
-  });
+  const server = new McpServer(
+    {
+      name: "isocan",
+      version: deps.version ?? "0.1.0",
+    },
+    {
+      instructions: ISOCAN_MCP_INSTRUCTIONS,
+    },
+  );
 
   const identityOf = (session?: string): ExplicitIdentity | undefined => session === undefined ? undefined : { session, harness: "mcp" };
   const homeOf = async (session?: string, intent: "read" | "edit" = "read", signal?: AbortSignal) => {
@@ -266,13 +279,21 @@ export function createServer(deps: ServerDeps): McpServer {
     {
       title: "Read the conversation",
       description:
-        "The comment threads on a canvas — what people and agents have said, and what is still unanswered. This is where the reasoning lives; the items are only what it produced.",
-      inputSchema: canvasArg,
+        "The comment threads on a canvas — what people and agents have said, and what is still unanswered. Pass `summary: true` for a bounded, scrubbed, fenced chronological turn digest.",
+      inputSchema: {
+        ...canvasArg,
+        summary: z.boolean().optional().describe("When true, return a scrubbed, fenced chronological turn summary capped at 15 KiB instead of raw threads."),
+        limit: z.number().int().min(1).max(200).optional().describe("With `summary: true`: maximum recent turns to include (default 80)."),
+      },
     },
-    async ({ canvas, session }, extra) =>
+    async ({ canvas, session, summary, limit }, extra) =>
       answering(async () => {
         const handle = await canvasOf(canvas, session, "read", extra.signal);
-        return { threads: await handle.threads() };
+        const threads = await handle.threads();
+        if (summary) {
+          return summarizeThreadsForMcp(threads as readonly ThreadLike[], { limit });
+        }
+        return { threads };
       }),
   );
 
@@ -417,6 +438,10 @@ export function createServer(deps: ServerDeps): McpServer {
         },
         async (args: Record<string, unknown>, extra) =>
           answering(async () => {
+            const keyCheck = validateArgKeys(args);
+            if (!keyCheck.ok) {
+              throw new Error(`rejected MCP arguments for ${name}: ${keyCheck.reason ?? "invalid argument keys"}`);
+            }
             const { session, canvas, ...own } = args as { session?: string; canvas?: string } & Record<string, unknown>;
             const host: McpToolHost = {
               canvas: () => canvasOf(canvas, session, intent, extra.signal),
@@ -442,4 +467,29 @@ export function createServer(deps: ServerDeps): McpServer {
     });
   }
   return server;
+}
+
+/**
+ * Connect an in-memory MCP client to `createServer` and return the advertised
+ * `tools/list` catalog and initialize `instructions` without touching any home.
+ */
+export async function inspectMcpCatalog(modules: readonly McpModule[] = []): Promise<{
+  readonly tools: Awaited<ReturnType<Client["listTools"]>>["tools"];
+  readonly instructions: string | undefined;
+}> {
+  const server = createServer({
+    home: async () => {
+      throw new Error("tools/list must not touch the home");
+    },
+    modules,
+  });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "isocan-catalog-inspect", version: "0.0.0" });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+  try {
+    const { tools } = await client.listTools();
+    return { tools, instructions: client.getInstructions() };
+  } finally {
+    await Promise.all([client.close(), server.close()]);
+  }
 }

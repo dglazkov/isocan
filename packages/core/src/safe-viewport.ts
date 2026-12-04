@@ -28,20 +28,26 @@
  *   the safe rect.
  */
 
-export const MIN_SAFE_WIDTH = 240;
-export const MIN_SAFE_HEIGHT = 180;
+const MIN_SAFE_WIDTH = 240;
+const MIN_SAFE_HEIGHT = 180;
+/** How many canvases' saved viewports `updateViewportHistory` keeps before evicting the oldest. */
 export const MAX_SAVED_VIEWPORTS = 100;
 
-export interface SafeInsets {
+interface SafeInsets {
   readonly top: number;
   readonly right: number;
   readonly bottom: number;
   readonly left: number;
 }
 
+/**
+ * No overlay subtraction: what `computeSafeInsets` answers when nothing is
+ * open, and falls back to when the open chrome would leave less than the
+ * minimum safe box.
+ */
 export const ZERO_SAFE_INSETS: SafeInsets = { top: 0, right: 0, bottom: 0, left: 0 };
 
-export interface OverlayInset {
+interface OverlayInset {
   readonly edge: "top" | "right" | "bottom" | "left";
   readonly size: number;
   readonly padding?: number;
@@ -49,33 +55,33 @@ export interface OverlayInset {
   readonly floating?: boolean;
 }
 
-export interface ScreenSize {
+interface ScreenSize {
   readonly width: number;
   readonly height: number;
 }
 
-export interface ScreenRect {
+interface ScreenRect {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
 }
 
-export interface WorldBox {
+interface WorldBox {
   readonly x: number;
   readonly y: number;
   readonly width: number;
   readonly height: number;
 }
 
-export interface SavedViewport {
+interface SavedViewport {
   readonly tx: number;
   readonly ty: number;
   readonly scale: number;
   readonly updatedAt: number;
 }
 
-export type ViewportHistoryMap = Readonly<Record<string, SavedViewport>>;
+type ViewportHistoryMap = Readonly<Record<string, SavedViewport>>;
 
 function sumEdgeInsets(overlays: readonly OverlayInset[]): SafeInsets {
   let top = 0;
@@ -127,7 +133,7 @@ export function safeScreenRect(view: ScreenSize, insets: SafeInsets = ZERO_SAFE_
 }
 
 /** Clamp a saved viewport's scale to `[minScale, maxScale]`, guarding non-finite values. */
-export function clampSavedViewport(
+function clampSavedViewport(
   saved: SavedViewport,
   minScale = 0.05,
   maxScale = 8,
@@ -163,7 +169,7 @@ export function viewportIntersectsAnyBox(
 }
 
 /** Fit a list of world boxes into a safe screen rect with padding and a max zoom cap. */
-export function fitBoxesInSafeRect(
+function fitBoxesInSafeRect(
   boxes: readonly WorldBox[],
   rect: ScreenRect,
   opts: { padding?: number; minScale?: number; maxScale?: number; maxFitScale?: number } = {},
@@ -243,4 +249,123 @@ export function updateViewportHistory(
     trimmed[key] = next[key]!;
   }
   return trimmed;
+}
+
+// ---------- Follow the work (OS1 ADR 0321 Amendment, JG1-D)
+
+/** Time-based resume delay after user pan, keystroke, or selection (ms). */
+export const FOLLOW_WORK_RESUME_MS = 8_000;
+
+/** Quiet gap after which a coalesced agent placement burst resets (ms). */
+export const FOLLOW_WORK_IDLE_RESET_MS = 4_000;
+
+/** Attribution attached to server/daemon canvas deltas for Follow the work. */
+export interface CanvasMutationActor {
+  readonly kind: "user" | "agent" | "goal";
+  readonly accountId?: string | null | undefined;
+  readonly sessionId?: string | null | undefined;
+  readonly goalId?: string | null | undefined;
+}
+
+/**
+ * Decide whether a canvas mutation should trigger Follow the work (OS1 ADR 0321 JG1-D).
+ *
+ * Only live newly inserted visible non-ink/non-status-card items authored by the
+ * viewer's own `agent` or `goal` qualify. Human edits, other accounts' agents,
+ * updates to existing items, and mount/reconnect replays never move the camera.
+ */
+export function shouldFollowCanvasActor(
+  actor: CanvasMutationActor | null | undefined,
+  currentAccountId: string | null | undefined,
+  opts: { isLiveDelta?: boolean; isNewInsertion?: boolean; isExcludedKind?: boolean } = {},
+): boolean {
+  if (!actor || !currentAccountId) return false;
+  if (actor.kind !== "agent" && actor.kind !== "goal") return false;
+  if (actor.accountId !== currentAccountId) return false;
+  if (opts.isLiveDelta === false) return false;
+  if (opts.isNewInsertion === false) return false;
+  if (opts.isExcludedKind === true) return false;
+  return true;
+}
+
+/** Pure coalescing & pause state for Follow the work (OS1 ADR 0321 JG1-D). */
+export interface FollowWorkState {
+  readonly burstBoxes: readonly WorldBox[];
+  readonly lastPlacementAt: number | null;
+  readonly pausedUntil: number | null;
+}
+
+/** Initial idle state for Follow the work. */
+export function createFollowWorkState(): FollowWorkState {
+  return { burstBoxes: [], lastPlacementAt: null, pausedUntil: null };
+}
+
+/** Pause following for `resumeMs` (default 8s) after user pan, keystroke, or selection. */
+export function pauseFollowWork(
+  state: FollowWorkState,
+  nowMs: number,
+  resumeMs = FOLLOW_WORK_RESUME_MS,
+): FollowWorkState {
+  const until = nowMs + Math.max(0, resumeMs);
+  return {
+    ...state,
+    pausedUntil: state.pausedUntil !== null ? Math.max(state.pausedUntil, until) : until,
+  };
+}
+
+/**
+ * Record newly placed agent boxes into the current burst. If the previous burst
+ * has been quiet longer than `idleResetMs`, starts a fresh burst.
+ */
+export function recordAgentPlacement(
+  state: FollowWorkState,
+  boxes: readonly WorldBox[],
+  nowMs: number,
+  idleResetMs = FOLLOW_WORK_IDLE_RESET_MS,
+): FollowWorkState {
+  const valid = boxes.filter((b) => b.width > 0 && b.height > 0);
+  if (valid.length === 0) return state;
+  const reset = state.lastPlacementAt === null || nowMs - state.lastPlacementAt > idleResetMs;
+  return {
+    ...state,
+    burstBoxes: reset ? [...valid] : [...state.burstBoxes, ...valid],
+    lastPlacementAt: nowMs,
+  };
+}
+
+/** Compute the union bounding box of a non-empty list of world boxes. */
+export function unionWorldBoxes(boxes: readonly WorldBox[]): WorldBox | null {
+  if (boxes.length === 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const b of boxes) {
+    if (b.width <= 0 || b.height <= 0) continue;
+    minX = Math.min(minX, b.x);
+    minY = Math.min(minY, b.y);
+    maxX = Math.max(maxX, b.x + b.width);
+    maxY = Math.max(maxY, b.y + b.height);
+  }
+  if (!Number.isFinite(minX)) return null;
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+/**
+ * Consume the pending Follow-the-work target once unpaused.
+ * Returns `{ target: null, state }` while paused or when no new burst is queued.
+ */
+export function consumeFollowWorkTarget(
+  state: FollowWorkState,
+  nowMs: number,
+): { target: WorldBox | null; state: FollowWorkState } {
+  if (state.burstBoxes.length === 0) return { target: null, state };
+  if (state.pausedUntil !== null && nowMs < state.pausedUntil) {
+    return { target: null, state };
+  }
+  const target = unionWorldBoxes(state.burstBoxes);
+  return {
+    target,
+    state: { burstBoxes: [], lastPlacementAt: state.lastPlacementAt, pausedUntil: null },
+  };
 }

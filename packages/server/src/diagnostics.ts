@@ -25,7 +25,7 @@ import { createHash } from "node:crypto";
  * prompts, filesystem paths, or secrets.
  */
 
-export interface Scrubbed502Event {
+interface Scrubbed502Event {
   readonly event: "upstream.502";
   readonly route: string;
   readonly callerTag: string;
@@ -51,7 +51,7 @@ export function scrubRouteTemplate(rawPath: string): string {
 }
 
 /** Deterministic 12-hex-char hashed tag for a badge or actor ID (never logs raw identity). */
-export function hashCallerTag(caller: string | null | undefined): string {
+function hashCallerTag(caller: string | null | undefined): string {
   if (!caller) return "anon";
   return createHash("sha256").update(caller).digest("hex").slice(0, 12);
 }

@@ -28,8 +28,10 @@ import { CREDENTIAL_REF_PROP } from "@isocan/core/keys";
 import { bareModelId, modelFor } from "@isocan/core/models";
 import {
   IMAGE_MAX_IDEMPOTENCY_KEY_LENGTH,
+  IMAGE_MAX_INPUTS,
   IMAGE_PROPS,
   imageFilename,
+  parseVersionedItemRef,
   validateImagePrompt,
   type ImageGenerateRequest,
   type ImageGenerateResponse,
@@ -158,6 +160,16 @@ function checkGenerate({ body: raw }: { body: unknown }): ModuleResponse | null 
   if (body.editItem !== undefined && (typeof body.editItem !== "string" || !body.editItem.trim())) {
     return bad("when supplied, `editItem` must name an item id on this canvas");
   }
+  if (body.inputs !== undefined) {
+    if (!Array.isArray(body.inputs) || body.inputs.length > IMAGE_MAX_INPUTS) {
+      return bad(`when supplied, \`inputs\` must be an array of at most ${IMAGE_MAX_INPUTS} item references`);
+    }
+    for (const entry of body.inputs) {
+      if (typeof entry !== "string" || !entry.trim()) {
+        return bad("each entry in `inputs` must be a non-empty item reference");
+      }
+    }
+  }
   if (body.model !== undefined && (typeof body.model !== "string" || !body.model.trim())) {
     return bad("when supplied, `model` must be a non-empty model id");
   }
@@ -253,6 +265,44 @@ async function generateImage(req: ModuleRequest, host: ServerHost): Promise<Modu
     });
   }
 
+  const resolvedInputs: string[] = [];
+  if (Array.isArray(body.inputs) && body.inputs.length > 0) {
+    for (const rawRef of body.inputs) {
+      const parsed = parseVersionedItemRef(rawRef);
+      const refItem = snapshot.canvas.items[parsed.itemId];
+      if (!refItem) {
+        return {
+          status: 404,
+          body: { error: `input item not found on ${canvasId}: ${parsed.itemId}`, code: IMAGE_BAD_REQUEST },
+        };
+      }
+      const ver =
+        parsed.versionNumber !== undefined
+          ? refItem.versions[parsed.versionNumber - 1]
+          : refItem.versions.find((v) => v.id === refItem.currentVersionId) ?? refItem.versions.at(-1);
+      if (!ver) {
+        return {
+          status: 400,
+          body: { error: `input item ${rawRef} has no matching version on ${canvasId}`, code: IMAGE_BAD_REQUEST },
+        };
+      }
+      const refBytes = await host.readBlob(canvasId, ver.blobHash);
+      if (!refBytes) {
+        return {
+          status: 404,
+          body: { error: `input blob missing for item ${rawRef}`, code: IMAGE_BAD_REQUEST },
+        };
+      }
+      parts.push({
+        inlineData: {
+          mimeType: ver.mimeType || "image/png",
+          data: Buffer.from(refBytes.buffer, refBytes.byteOffset, refBytes.byteLength).toString("base64"),
+        },
+      });
+      resolvedInputs.push(parsed.versionNumber !== undefined ? `${refItem.id}@v${parsed.versionNumber}` : refItem.id);
+    }
+  }
+
   const model = await defaultModelOf(host, body.model);
   const endpoint = `${GEMINI_API_BASE}/models/${encodeURIComponent(model)}:generateContent`;
 
@@ -337,6 +387,7 @@ async function generateImage(req: ModuleRequest, host: ServerHost): Promise<Modu
             [IMAGE_PROPS.sourceItem]: editItemId,
             parent: editItemId,
             "derived-from": editItemId,
+            ...(resolvedInputs.length > 0 ? { [IMAGE_PROPS.inputs]: resolvedInputs.join(",") } : {}),
             [CREDENTIAL_REF_PROP]: credentialRef,
             ...(idempotencyKey ? { [IMAGE_PROPS.idempotencyKey]: idempotencyKey } : {}),
           },
@@ -365,6 +416,12 @@ async function generateImage(req: ModuleRequest, host: ServerHost): Promise<Modu
         title,
         properties: {
           [IMAGE_PROPS.prompt]: prompt,
+          ...(resolvedInputs.length > 0
+            ? {
+                [IMAGE_PROPS.inputs]: resolvedInputs.join(","),
+                "derived-from": parseVersionedItemRef(resolvedInputs[0]!).itemId,
+              }
+            : {}),
           [CREDENTIAL_REF_PROP]: credentialRef,
           ...(idempotencyKey ? { [IMAGE_PROPS.idempotencyKey]: idempotencyKey } : {}),
         },

@@ -46,7 +46,7 @@
  */
 
 /** What a call is for. One role per kind of spend, not per spender. */
-export const MODEL_ROLES = ["chat", "utility", "embedding", "image", "video", "music", "tts", "live", "transcribe", "judge", "summary", "text"] as const;
+export const MODEL_ROLES = ["chat", "utility", "fastText", "decisions", "embedding", "image", "video", "music", "tts", "live", "transcribe", "judge", "summary", "text"] as const;
 /** Union of spend-role keys declared in `MODEL_ROLES`. */
 export type ModelRole = (typeof MODEL_ROLES)[number];
 
@@ -89,10 +89,14 @@ export interface ResolvedModel {
  * has a default to start from, and `isocan models` can say what is missing.
  */
 export const MODELS: Readonly<Record<ModelRole, ModelEntry>> = {
-  /** Primary reasoning and chat default (OS1 ADR 0315): Gemini 4 Neon with Flash fallbacks. */
-  chat: { id: "gemini-4-neon", fallbacks: ["gemini-3.8-flash", "gemini-3.5-flash-lite"], implemented: true, usedBy: "the house agent and prototype builds" },
-  /** Short helper calls that are not a conversation — stays on Flash and never fails upward to Neon (OS1 ADR 0315). */
-  utility: { id: "gemini-3.8-flash", fallbacks: ["gemini-3.5-flash-lite"], implemented: true, usedBy: "short helper calls and upload descriptions" },
+  /** Primary reasoning and chat default (OS1 ADR 0341): Gemini 4 Neon with Hydrogen & Flash fallbacks. */
+  chat: { id: "gemini-4-neon", fallbacks: ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"], implemented: true, usedBy: "the house agent and prototype builds" },
+  /** Helper & ambient reasoning calls — Gemini 4 Hydrogen, never failing upward to Neon (OS1 ADR 0341). */
+  utility: { id: "gemini-4-hydrogen", fallbacks: ["gemini-3.8-flash", "gemini-3.5-flash-lite"], implemented: true, usedBy: "helper calls, upload descriptions, and verification" },
+  /** Dedicated ultra-fast non-tool text role at MINIMAL thinking (OS1 ADR 0341). */
+  fastText: { id: "gemini-3.5-flash-lite", fallbacks: ["gemini-3.8-flash"], implemented: true, usedBy: "titles, group names, instant acks, and status lines" },
+  /** Calibrated closed questions (`noul`/`choice`/`score`) on Google's GA Gemini Decisions API (OS1 ADR 0342). */
+  decisions: { id: "gemini-decision-1", fallbacks: ["gemini-4-hydrogen"], implemented: true, usedBy: "mode routing and closed-question decisions" },
   embedding: { id: "gemini-embedding-2", fallbacks: [], implemented: true, usedBy: "memory recall and search" },
   /**
    * The moodboard's picture model: `mood.ts`'s `IMAGE_MODEL_DEFAULT`, Nano
@@ -100,7 +104,7 @@ export const MODELS: Readonly<Record<ModelRole, ModelEntry>> = {
    * image; `mood.ts` keeps the price table). Pro is "Redraw in Pro", later.
    */
   image: { id: "gemini-nano-banana-2.1", fallbacks: ["gemini-3-pro-image"], implemented: true, usedBy: "`isocan mood`, `POST /api/image`", legacyEnv: "ISOCAN_IMAGE_MODEL" },
-  video: { id: "gemini-omni-1.1-flash", fallbacks: ["veo-3.1-fast-generate-preview"], implemented: true, usedBy: "`isocan video` clips" },
+  video: { id: "gemini-omni-1.2-flash", fallbacks: ["veo-3.1-fast-generate-001"], implemented: true, usedBy: "`isocan video` clips" },
   music: { id: "lyria-3-clip-preview", fallbacks: ["lyria-3-pro-preview"], implemented: true, usedBy: "`isocan music` clips" },
   tts: { id: "gemini-3.8-flash-tts", fallbacks: ["gemini-3.1-flash-tts-preview"], implemented: true, usedBy: "`isocan speak` spoken lines" },
   /**
@@ -183,17 +187,50 @@ interface ModelForOptions {
 }
 
 /**
+ * Silent request-time remaps for retired or 404 preview checkpoints (OS1 ADR 0341).
+ * Stored user settings keep their original value; resolution remaps transparently.
+ */
+export const RETIRED_MODEL_ALIASES: Readonly<Record<string, string>> = {
+  "gemini-4-argon": "gemini-4-neon",
+  "gemini-3.7-flash": "gemini-4-hydrogen",
+  "anthropic:claude-haiku-4-5-20251001": "gemini-4-neon",
+  "claude-haiku-4-5-20251001": "gemini-4-neon",
+  "gemini-2.5-flash-image": "gemini-nano-banana-2.1",
+  "gemini-omni-1.1-flash": "gemini-omni-1.2-flash",
+  "veo-3.1-fast-generate-preview": "veo-3.1-fast-generate-001",
+  "veo-3.1-lite-generate-preview": "veo-3.1-lite-generate-001",
+  "veo-3.1-generate-preview": "veo-3.1-generate-001",
+};
+
+/** Resolve a retired model id to its live replacement, or return the trimmed id unchanged. */
+export function resolveRetiredModelAlias(id: string): string {
+  const trimmed = id.trim();
+  if (!trimmed) return "";
+  if (Object.prototype.hasOwnProperty.call(RETIRED_MODEL_ALIASES, trimmed)) {
+    return RETIRED_MODEL_ALIASES[trimmed]!;
+  }
+  const bare = bareModelId(trimmed);
+  if (Object.prototype.hasOwnProperty.call(RETIRED_MODEL_ALIASES, bare)) {
+    return RETIRED_MODEL_ALIASES[bare]!;
+  }
+  return trimmed;
+}
+
+/**
  * **The id a role asks for, now.** Per-account `userSettings` when present
  * (OS1 ADR 0329), else `ISOCAN_MODEL_<ROLE>`, else the role's older variable
  * (`legacyEnv`), else the manifest's default. With `keys`, a default whose
  * provider has no key steps down the fallbacks to the first whose provider
- * does — never past a user or environment override. Pure: the environment and
- * settings are arguments, and absent them the answer is the manifest's.
+ * does — never past a user or environment override. Retired model ids remap
+ * silently at request time without mutating stored settings (OS1 ADR 0341).
+ * Pure: the environment and settings are arguments, and absent them the
+ * answer is the manifest's.
  */
 export function modelFor(role: ModelRole, opts: ModelForOptions = {}): ResolvedModel {
   const entry = MODELS[role];
-  const userId = opts.userSettings?.models?.[role]?.trim() || undefined;
-  if (userId) {
+  const rawUserId = opts.userSettings?.models?.[role]?.trim() || undefined;
+  if (rawUserId) {
+    const userId = resolveRetiredModelAlias(rawUserId);
     const fallbacks = [entry.id, ...entry.fallbacks].filter((f) => f !== userId);
     return { role, id: userId, provider: providerOf(userId), fallbacks, implemented: entry.implemented, source: "user" };
   }
@@ -201,8 +238,9 @@ export function modelFor(role: ModelRole, opts: ModelForOptions = {}): ResolvedM
   const read = (name: string | undefined): string | undefined => (name ? env[name]?.trim() || undefined : undefined);
   const uniform = modelEnvVariable(role);
   for (const variable of [uniform, entry.legacyEnv]) {
-    const id = read(variable);
-    if (id && variable) {
+    const rawId = read(variable);
+    if (rawId && variable) {
+      const id = resolveRetiredModelAlias(rawId);
       const fallbacks = [entry.id, ...entry.fallbacks].filter((f) => f !== id);
       return { role, id, provider: providerOf(id), fallbacks, implemented: entry.implemented, source: "env", variable };
     }
@@ -389,12 +427,13 @@ export const DEFAULT_THINKING_FOR_SLOT: Readonly<Record<ThinkingSlot, ThinkingLe
  *   only `gemini-3.8-live-extended-thinking` accepts it on the Live API.
  */
 export function supportsThinking(modelId: string): boolean {
-  const bare = bareModelId(modelId).replace(/^models\//, "").toLowerCase();
+  const resolved = resolveRetiredModelAlias(modelId);
+  const bare = bareModelId(resolved).replace(/^models\//, "").toLowerCase();
   if (!bare) return false;
-  if (/(?:^|-)(?:image|tts|transcribe|embedding|nano-banana|omni)(?:-|$)/.test(bare)) return false;
+  if (/(?:^|-)(?:image|tts|transcribe|embedding|nano-banana|omni|decision)(?:-|$)/.test(bare)) return false;
   if (/^(?:imagen|veo|lyria|text-embedding)-/.test(bare)) return false;
   if (bare.includes("-live")) return bare.includes("extended-thinking");
-  if (/^gemini-4-(?:neon|hydrogen|carbon|argon)\b/.test(bare)) return true;
+  if (/^gemini-4-(?:neon|hydrogen|carbon)\b/.test(bare)) return true;
   if (/^gemini-3\.\d+-(?:flash|pro)\b/.test(bare)) return true;
   if (/^claude-(?:opus|sonnet)-/.test(bare)) return true;
   if (/^(?:gpt-5|o[1-4](?:-|$))/.test(bare)) return true;

@@ -66,15 +66,21 @@ describe("the manifest", () => {
   });
 
   it("marks all wired roles as implemented with Gemini defaults for media/chat/memory", () => {
-    for (const role of ["chat", "utility", "video", "music", "tts", "transcribe", "embedding"] as const) {
+    for (const role of ["chat", "utility", "fastText", "decisions", "video", "music", "tts", "transcribe", "embedding"] as const) {
       expect(MODELS[role].implemented, role).toBe(true);
       expect(providerOf(MODELS[role].id), role).toBe("gemini");
     }
     for (const role of ["image", "live", "judge", "summary", "text"] as const) expect(MODELS[role].implemented, role).toBe(true);
-    // ADR 0315: chat defaults to Gemini 4 Neon, while utility stays on Flash and never fails upward to Neon.
+    // ADR 0341: chat defaults to Gemini 4 Neon, utility to Gemini 4 Hydrogen (never climbing to Neon),
+    // fastText to 3.5 Flash-Lite, decisions to gemini-decision-1, video to GA Omni 1.2 / Veo -001.
     expect(MODELS.chat.id).toBe("gemini-4-neon");
-    expect(MODELS.utility.id).toBe("gemini-3.8-flash");
+    expect(MODELS.chat.fallbacks).toContain("gemini-4-hydrogen");
+    expect(MODELS.utility.id).toBe("gemini-4-hydrogen");
     expect(MODELS.utility.fallbacks).not.toContain("gemini-4-neon");
+    expect(MODELS.fastText.id).toBe("gemini-3.5-flash-lite");
+    expect(MODELS.decisions.id).toBe("gemini-decision-1");
+    expect(MODELS.video.id).toBe("gemini-omni-1.2-flash");
+    expect(MODELS.video.fallbacks).toContain("veo-3.1-fast-generate-001");
   });
 
   it("never names a fallback that is the primary", () => {
@@ -187,7 +193,7 @@ describe("describeModelCatalog", () => {
     expect(lines.length).toBe(2 + MODEL_ROLES.length);
     for (const role of MODEL_ROLES) expect(text).toMatch(new RegExp(`^\\| ${role} \\| \`${MODELS[role].id.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\` \\|`, "m"));
     expect(text).toContain("| image | `gemini-nano-banana-2.1` | gemini | `gemini-3-pro-image` | wired |");
-    expect(text).toContain("| video | `gemini-omni-1.1-flash` | gemini | `veo-3.1-fast-generate-preview` | wired |");
+    expect(text).toContain("| video | `gemini-omni-1.2-flash` | gemini | `veo-3.1-fast-generate-001` | wired |");
   });
 
   it("shows the environment's answer and which variable gave it", () => {
@@ -209,6 +215,8 @@ describe("the spenders read the manifest, and nothing moved", () => {
     judge: "jev-latest",
     chat: undefined,
     utility: undefined,
+    fastText: undefined,
+    decisions: undefined,
     embedding: undefined,
     video: undefined,
     music: undefined,
@@ -285,10 +293,10 @@ describe("per-account model settings (OS1 ADR 0329)", () => {
 
   it("gives userSettings precedence over env and manifest defaults", () => {
     const res = modelFor("video", {
-      env: { ISOCAN_MODEL_VIDEO: "veo-3.1-fast-generate-preview" },
-      userSettings: { version: 1, models: { video: "gemini-omni-1.1-flash" } },
+      env: { ISOCAN_MODEL_VIDEO: "veo-3.1-fast-generate-001" },
+      userSettings: { version: 1, models: { video: "gemini-omni-1.2-flash" } },
     });
-    expect(res.id).toBe("gemini-omni-1.1-flash");
+    expect(res.id).toBe("gemini-omni-1.2-flash");
     expect(res.source).toBe("user");
   });
 });

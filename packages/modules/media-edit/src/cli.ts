@@ -159,6 +159,7 @@ export const mediaEditCli: CliModule = {
     {
       name: "trim",
       title: "Trim a media clip",
+      eager: false,
       description:
         "Trim a video or audio item on this canvas between `startSec` and `endSec`, landing a derived clip with `parent` provenance. The same act as `isocan clip trim`.",
       inputSchema: {
@@ -181,6 +182,7 @@ export const mediaEditCli: CliModule = {
     {
       name: "stitch",
       title: "Stitch media clips",
+      eager: false,
       description:
         "Concatenate two or more video or audio items on this canvas in order into one derived clip with `parent` provenance. The same act as `isocan clip stitch`.",
       inputSchema: {
@@ -201,6 +203,7 @@ export const mediaEditCli: CliModule = {
     {
       name: "mux",
       title: "Mux video and audio",
+      eager: false,
       description:
         "Combine a video item and an audio item on this canvas into one derived MP4 clip with `parent` provenance. The same act as `isocan clip mux`.",
       inputSchema: {
@@ -223,6 +226,7 @@ export const mediaEditCli: CliModule = {
     {
       name: "frames",
       title: "Extract video frames",
+      eager: false,
       description:
         "Extract still PNG frames from a video item onto the canvas at the requested frame rate, each carrying `parent` provenance. The same act as `isocan clip frames`.",
       inputSchema: {

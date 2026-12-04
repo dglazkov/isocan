@@ -88,7 +88,6 @@ import {
   prunedVersions,
   type FitTarget,
   BROWSER_MIME,
-  DEFAULT_HOME_URL,
   DEFAULT_PORT,
   DRAWING_FILENAME,
   DRAWING_MIME,
@@ -4348,8 +4347,7 @@ async function runningFromCheckout(): Promise<boolean> {
  */
 async function defaultHomeUrl(): Promise<string | null> {
   const raw = process.env.ISOCAN_DEFAULT_HOME?.trim();
-  if (raw !== undefined) return raw === "" ? null : raw;
-  return (await runningFromCheckout()) ? null : DEFAULT_HOME_URL;
+  return raw ? raw : null;
 }
 
 /**

@@ -40,6 +40,25 @@ import {
   type TakedownNotice,
   faceMark,
 } from "@isocan/core";
+import {
+  HOME_FILTERS,
+  HOME_FILTER_LABEL,
+  HOME_SPACE_GRID_CAP,
+  buildRecentCanvases,
+  countHomeFilterMatches,
+  filterCanvasesByChip,
+  homeFilterQueryParam,
+  parseCollapsedIds,
+  parseHomeFilter,
+  rankSpacesByActivity,
+  serializeCollapsedIds,
+  slicePreviewGroup,
+  toggleCollapsedId,
+  type CanvasActivityMap,
+  type HomeFilter,
+} from "@isocan/core/home-activity";
+import { newSince } from "@isocan/core";
+import { useInboxStore } from "../stores/inboxStore.ts";
 import { recentCanvases } from "../lib/recents.ts";
 import {
   ApiError,
@@ -76,6 +95,7 @@ import { useActorMarks } from "../lib/marks.ts";
 import { isSsoHome } from "../lib/faces.ts";
 
 const SORT_KEY = "isocan.canvases.sort";
+const COLLAPSED_SPACES_KEY = "isocan.home.collapsedSpaces.v1";
 /** Above this many canvases, the filter and the sort appear. */
 const BROWSE_FROM = 8;
 /** How long the canvas list may take before the page says it could not be
@@ -321,22 +341,96 @@ export function CanvasListPage({
    * answers a question nobody asked.
    */
   const [showArchived, setShowArchived] = useState(false);
+  const [activeChip, setActiveChip] = useState<HomeFilter>(() => {
+    try {
+      return parseHomeFilter(new URLSearchParams(window.location.search).get("filter"));
+    } catch {
+      return "all";
+    }
+  });
+  const [collapsedSpaces, setCollapsedSpaces] = useState<string[]>(() => {
+    try {
+      return parseCollapsedIds(localStorage.getItem(COLLAPSED_SPACES_KEY));
+    } catch {
+      return [];
+    }
+  });
+  const [expandedSpaces, setExpandedSpaces] = useState<Record<string, boolean>>({});
+  const inboxStore = useInboxStore();
+
+  const chooseChip = (next: HomeFilter) => {
+    setActiveChip(next);
+    try {
+      const url = new URL(window.location.href);
+      const param = homeFilterQueryParam(next);
+      if (param) url.searchParams.set("filter", param);
+      else url.searchParams.delete("filter");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // Ignore history restrictions in non-browser test environments.
+    }
+  };
+
+  const toggleSpaceCollapse = (spaceKey: string) => {
+    setCollapsedSpaces((prev) => {
+      const next = toggleCollapsedId(prev, spaceKey);
+      try {
+        localStorage.setItem(COLLAPSED_SPACES_KEY, serializeCollapsedIds(next));
+      } catch {
+        // Storage unavailable.
+      }
+      return next;
+    });
+  };
+
+  const activitySignals = useMemo<CanvasActivityMap>(() => {
+    const unreadIds = new Set<string>();
+    if (inboxStore.actorId === actor.id && inboxStore.data) {
+      for (const entry of newSince(inboxStore.data.entries, inboxStore.data.marks)) {
+        unreadIds.add(entry.canvasId);
+      }
+    }
+    const map: Record<string, { needsYou?: boolean; shared?: boolean }> = {};
+    for (const canvas of canvases ?? []) {
+      const needsYou = unreadIds.has(canvas.id);
+      const shared = !ownsCanvas(canvas, actor.id);
+      if (needsYou || shared) {
+        map[canvas.id] = { ...(needsYou ? { needsYou: true } : {}), ...(shared ? { shared: true } : {}) };
+      }
+    }
+    return map;
+  }, [canvases, actor.id, inboxStore.actorId, inboxStore.data]);
+
+  const filterCounts = useMemo(
+    () => countHomeFilterMatches(canvases ?? [], activitySignals),
+    [canvases, activitySignals],
+  );
+
   /** Enough canvases to want a filter and a sort. */
   const browsing = (canvases?.length ?? 0) > BROWSE_FROM;
   /** Anything on the shelf — the one thing `Archived` should depend on. */
   const hasShelf = (canvases ?? []).some(isShelved);
+  const filtering = query.trim() !== "" || activeChip !== "all";
   /* Filter first, then sort: sorting what will be thrown away is work nobody
      sees, and at a hundred canvases the difference is real. */
-  const shown = useMemo(
+  const baseShown = useMemo(
     () =>
       sortCanvases(
         filterCanvases(
-          (canvases ?? []).filter((one) => inScope(one, showArchived ? "all" : "live")),
+          (canvases ?? []).filter((one) => inScope(one, showArchived || activeChip === "archived" ? "all" : "live")),
           query,
         ),
         sort,
       ),
-    [canvases, query, sort, showArchived],
+    [canvases, query, sort, showArchived, activeChip],
+  );
+  const shown = useMemo(
+    () => (activeChip === "all" ? baseShown : filterCanvasesByChip(baseShown, activeChip, activitySignals)),
+    [baseShown, activeChip, activitySignals],
+  );
+  const recentStrip = useMemo(
+    () => (browsing && !filtering && spaces.length > 0 ? buildRecentCanvases(canvases ?? [], activitySignals) : []),
+    [browsing, filtering, spaces.length, canvases, activitySignals],
   );
 
   /** What just happened, when what just happened was not a new card. */
@@ -360,12 +454,15 @@ export function CanvasListPage({
   }, [spaces]);
   const groups = useMemo(() => {
     if (spaces.length === 0) return null;
-    const ordered = [...spaces].sort((a, b) => a.name.localeCompare(b.name));
+    const ordered =
+      sort === "recent"
+        ? rankSpacesByActivity(spaces, canvases ?? [], activitySignals)
+        : [...spaces].sort((a, b) => a.name.localeCompare(b.name));
     const byGroup = new Map<string | null, Canvas[]>(ordered.map((space) => [space.id, []]));
     byGroup.set(null, []);
     for (const canvas of shown) byGroup.get(spaceOf.get(canvas.id)?.id ?? null)!.push(canvas);
     return [...ordered.map((space) => ({ space, canvases: byGroup.get(space.id)! })), { space: null, canvases: byGroup.get(null)! }];
-  }, [spaces, shown, spaceOf]);
+  }, [spaces, canvases, shown, spaceOf, sort, activitySignals]);
   /** Something a space control said no to — the daemon's refusal, in its
    * own words, because every space control is the daemon's to refuse. */
   const [spaceNote, setSpaceNote] = useState<string | null>(null);
@@ -1016,6 +1113,46 @@ export function CanvasListPage({
           )}
         </div>
       )}
+      {(browsing || activeChip !== "all" || filterCounts.needsYou > 0 || filterCounts.shared > 0) && (
+        <div className="home-filter-chips" role="group" aria-label="Quick filters">
+          {HOME_FILTERS.map((chip) => {
+            const count =
+              chip === "all"
+                ? filterCounts.all
+                : chip === "working"
+                  ? filterCounts.working
+                  : chip === "needs-you"
+                    ? filterCounts.needsYou
+                    : chip === "shared"
+                      ? filterCounts.shared
+                      : filterCounts.archived;
+            const disabled = chip !== "all" && count === 0 && activeChip !== chip;
+            const suffix = chip === "working" || chip === "needs-you" ? ` (${count})` : "";
+            return (
+              <button
+                key={chip}
+                type="button"
+                className={`btn quiet home-filter-chip${activeChip === chip ? " on" : ""}`}
+                aria-pressed={activeChip === chip}
+                disabled={disabled}
+                onClick={() => chooseChip(chip)}
+              >
+                {HOME_FILTER_LABEL[chip]}
+                {suffix}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {recentStrip.length > 0 && (
+        <section className="home-recent-section" aria-label="Recent canvases">
+          <div className="canvas-space-head">
+            <h2>Recent</h2>
+            <span className="canvas-space-count">{recentStrip.length}</span>
+          </div>
+          <div className="canvas-grid">{recentStrip.map(card)}</div>
+        </section>
+      )}
       {/* Said out loud rather than left as an empty grid: a filter that matches
           nothing looks exactly like a home with no canvases, and one of those
           is somebody's whole afternoon missing. */}
@@ -1098,9 +1235,17 @@ export function CanvasListPage({
           </div>
           {/* A heading per space, and **No space** last. The heading is a
               drop target: dragging a card onto it is **Move to space…**. */}
-          {groups.map(({ space, canvases: held }) => (
+          {groups.map(({ space, canvases: held }) => {
+            const spaceKey = space?.id ?? "none";
+            const isCollapsed = !filtering && collapsedSpaces.includes(spaceKey);
+            const slice = slicePreviewGroup(held, {
+              expanded: Boolean(expandedSpaces[spaceKey]),
+              filtering,
+              limit: HOME_SPACE_GRID_CAP,
+            });
+            return (
             <section
-              key={space?.id ?? "none"}
+              key={spaceKey}
               className={`canvas-space${over === (space?.id ?? null) ? " over" : ""}`}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -1110,6 +1255,15 @@ export function CanvasListPage({
               onDrop={dropOn(space)}
             >
               <div className="canvas-space-head">
+                <button
+                  type="button"
+                  className="btn quiet canvas-space-toggle"
+                  aria-expanded={!isCollapsed}
+                  aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${space ? space.name : "No space"}`}
+                  onClick={() => toggleSpaceCollapse(spaceKey)}
+                >
+                  <span aria-hidden="true">{isCollapsed ? "▸" : "▾"}</span>
+                </button>
                 <h2>{space ? space.name : "No space"}</h2>
                 <span className="canvas-space-count">
                   {held.length === 1 ? "1 canvas" : `${held.length} canvases`}
@@ -1154,9 +1308,27 @@ export function CanvasListPage({
                   </button>
                 )}
               </div>
-              <div className="canvas-grid">{held.map(card)}</div>
+              {!isCollapsed && (
+                <>
+                  <div className="canvas-grid">{slice.visible.map(card)}</div>
+                  {(slice.hiddenCount > 0 || expandedSpaces[spaceKey]) && !filtering && held.length > HOME_SPACE_GRID_CAP && (
+                    <div className="canvas-space-more">
+                      <button
+                        type="button"
+                        className="btn quiet"
+                        onClick={() =>
+                          setExpandedSpaces((prev) => ({ ...prev, [spaceKey]: !prev[spaceKey] }))
+                        }
+                      >
+                        {expandedSpaces[spaceKey] ? "Show less" : `Show ${slice.hiddenCount} more`}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
             </section>
-          ))}
+            );
+          })}
         </>
       )}
       {canvases === null && <p className="canvases-loading">Loading…</p>}

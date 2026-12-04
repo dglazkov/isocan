@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import type { CanvasContents } from "./model.ts";
+import type { CanvasContents, Item } from "./model.ts";
 import type { Operation } from "./ops.ts";
 import { DRAWING_MIME } from "./drawing.ts";
 import { ANNOTATES_PROP } from "./annotation.ts";
@@ -22,6 +22,7 @@ import { TEXT_KIND } from "./textnode.ts";
 import type { Box } from "./annotation.ts";
 import type { Placement } from "./ops.ts";
 import { OpValidationError } from "./errors.ts";
+import { extendedRectForKind, labelRoomForKind, SNAP_DEFAULT_GAP } from "./snap-v2.ts";
 
 /** Gap between a new item and its anchor, and the step the search moves in. */
 export const PLACEMENT_GAP = 40;
@@ -293,18 +294,21 @@ export function besideBox(
   anchor: Box,
   side: BesideSide,
   gap: number = PLACEMENT_GAP,
+  opts?: { movingKind?: string; anchorKind?: string },
 ): { x: number; y: number } {
   const middleY = anchor.y + anchor.height / 2 - moving.height / 2;
   const middleX = anchor.x + anchor.width / 2 - moving.width / 2;
+  const movingAbove = opts?.movingKind !== undefined ? labelRoomForKind(opts.movingKind) : 0;
+  const anchorAbove = opts?.anchorKind !== undefined ? labelRoomForKind(opts.anchorKind) : 0;
   switch (side) {
     case "left":
       return { x: anchor.x - gap - moving.width, y: middleY };
     case "right":
       return { x: anchor.x + anchor.width + gap, y: middleY };
     case "above":
-      return { x: middleX, y: anchor.y - gap - moving.height };
+      return { x: middleX, y: anchor.y - anchorAbove - gap - moving.height };
     case "below":
-      return { x: middleX, y: anchor.y + anchor.height + gap };
+      return { x: middleX, y: anchor.y + anchor.height + gap + movingAbove };
   }
 }
 
@@ -312,4 +316,233 @@ export function besideBox(
  *  free-text argument has to pass before it means anything. */
 export function isBesideSide(value: unknown): value is BesideSide {
   return value === "left" || value === "right" || value === "above" || value === "below";
+}
+
+const REMOVE_ROW_BAND_TOLERANCE = 24;
+
+interface RemovedClusterMember {
+  id: string;
+  dx: number;
+  dy: number;
+  width: number;
+  height: number;
+  above: number;
+}
+
+interface RemovedCluster {
+  members: RemovedClusterMember[];
+  width: number;
+  height: number;
+  above: number;
+}
+
+function itemKindOf(item: Pick<Item, "properties">): string {
+  return item.properties?.kind ?? "document";
+}
+
+function buildRemovedCluster(items: readonly Item[], gap: number): RemovedCluster {
+  if (items.length === 1) {
+    const only = items[0]!;
+    const above = labelRoomForKind(itemKindOf(only));
+    return {
+      members: [{ id: only.id, dx: 0, dy: 0, width: only.width, height: only.height, above }],
+      width: only.width,
+      height: only.height,
+      above,
+    };
+  }
+
+  const entries = items.map((item, index) => {
+    const above = labelRoomForKind(itemKindOf(item));
+    const rect: Box = { x: item.x, y: item.y, width: item.width, height: item.height };
+    const ext: Box = above > 0 ? { x: rect.x, y: rect.y - above, width: rect.width, height: rect.height + above } : rect;
+    return { id: item.id, index, rect, above, ext };
+  });
+
+  let hasInternalOverlap = false;
+  for (let i = 0; i < entries.length && !hasInternalOverlap; i++) {
+    for (let j = i + 1; j < entries.length; j++) {
+      if (overlaps(entries[i]!.ext, entries[j]!.ext, 0)) {
+        hasInternalOverlap = true;
+        break;
+      }
+    }
+  }
+
+  if (!hasInternalOverlap) {
+    const minX = Math.min(...entries.map((e) => e.rect.x));
+    const minY = Math.min(...entries.map((e) => e.rect.y));
+    const maxRight = Math.max(...entries.map((e) => e.rect.x + e.rect.width));
+    const maxBottom = Math.max(...entries.map((e) => e.rect.y + e.rect.height));
+    const clusterAbove = Math.max(0, ...entries.map((e) => minY - e.ext.y));
+    return {
+      members: entries.map((e) => ({
+        id: e.id,
+        dx: e.rect.x - minX,
+        dy: e.rect.y - minY,
+        width: e.rect.width,
+        height: e.rect.height,
+        above: e.above,
+      })),
+      width: maxRight - minX,
+      height: maxBottom - minY,
+      above: clusterAbove,
+    };
+  }
+
+  // Spread overlapping/stacked members in reading order so freed cards never pile up.
+  const ordered = [...entries].sort(
+    (a, b) =>
+      Math.round(a.rect.y / REMOVE_ROW_BAND_TOLERANCE) - Math.round(b.rect.y / REMOVE_ROW_BAND_TOLERANCE) ||
+      a.rect.x - b.rect.x ||
+      a.index - b.index,
+  );
+  let cursorX = 0;
+  let maxHeight = 0;
+  let clusterAbove = 0;
+  const members: RemovedClusterMember[] = [];
+  for (const e of ordered) {
+    members.push({ id: e.id, dx: cursorX, dy: 0, width: e.rect.width, height: e.rect.height, above: e.above });
+    cursorX += e.rect.width + gap;
+    if (e.rect.height > maxHeight) maxHeight = e.rect.height;
+    if (e.above > clusterAbove) clusterAbove = e.above;
+  }
+  return {
+    members,
+    width: Math.max(0, cursorX - gap),
+    height: maxHeight,
+    above: clusterAbove,
+  };
+}
+
+/** Result of planning collision-aware positions for members removed from surviving groups. */
+interface RemovedMemberPlacementPlan {
+  positions: Map<string, { x: number; y: number }>;
+  movedOutsideIds: string[];
+  keptPlaceIds: string[];
+}
+
+/**
+ * Collision-aware placement for members removed from **surviving** donor groups
+ * (OS1 `0f3c842e`): donor groups that still have remaining children have already
+ * been refitted, and freed member clusters are placed just outside their donor
+ * (preferring right, then below, then left, then above, honoring gap + label room,
+ * with `nearestFreeSpot` fallback). Members whose donor group dissolved or emptied
+ * stay in place.
+ */
+export function planRemovedMemberPlacement(
+  canvas: CanvasContents,
+  donorByRoot: ReadonlyMap<string, string>,
+  freedIds: readonly string[],
+  opts: { gap?: number } = {},
+): RemovedMemberPlacementPlan {
+  const gap = opts.gap ?? SNAP_DEFAULT_GAP;
+  const positions = new Map<string, { x: number; y: number }>();
+  const movedOutsideIds: string[] = [];
+  const keptPlaceIds: string[] = [];
+
+  const remainingByGroup = new Map<string, number>();
+  for (const item of Object.values(canvas.items)) {
+    if (item.containerId) {
+      remainingByGroup.set(item.containerId, (remainingByGroup.get(item.containerId) ?? 0) + 1);
+    }
+  }
+
+  const clustersByDonor = new Map<string, Item[]>();
+  for (const id of freedIds) {
+    const item = canvas.items[id];
+    if (!item) continue;
+    const donorId = donorByRoot.get(id);
+    const donor = donorId ? canvas.items[donorId] : undefined;
+    const donorSurvives = Boolean(donor && (remainingByGroup.get(donor.id) ?? 0) > 0);
+    if (!donorSurvives || !donor) {
+      keptPlaceIds.push(id);
+      continue;
+    }
+    const list = clustersByDonor.get(donor.id) ?? [];
+    list.push(item);
+    clustersByDonor.set(donor.id, list);
+  }
+
+  const placedObstacles = new Map<string, Box>();
+
+  for (const [donorId, clusterItems] of clustersByDonor) {
+    const donor = canvas.items[donorId]!;
+    const cluster = buildRemovedCluster(clusterItems, gap);
+    const clusterIds = new Set(clusterItems.map((it) => it.id));
+    const targetParent = clusterItems[0]!.containerId ?? null;
+
+    const obstacles: Box[] = [];
+    for (const item of Object.values(canvas.items)) {
+      if (clusterIds.has(item.id)) continue;
+      if ((item.containerId ?? null) !== targetParent) continue;
+      const placed = placedObstacles.get(item.id);
+      if (placed) {
+        obstacles.push(placed);
+      } else {
+        obstacles.push(
+          extendedRectForKind({ x: item.x, y: item.y, width: item.width, height: item.height }, itemKindOf(item)),
+        );
+      }
+    }
+
+    const donorBox: Box = { x: donor.x, y: donor.y, width: donor.width, height: donor.height };
+    const donorAbove = labelRoomForKind(itemKindOf(donor));
+    const candidates: Array<{ x: number; y: number }> = [
+      { x: donorBox.x + donorBox.width + gap, y: donorBox.y },
+      { x: donorBox.x, y: donorBox.y + donorBox.height + gap + cluster.above },
+      { x: donorBox.x - gap - cluster.width, y: donorBox.y },
+      { x: donorBox.x, y: donorBox.y - donorAbove - gap - cluster.height },
+    ];
+
+    const isClear = (origin: { x: number; y: number }): boolean => {
+      const extBox: Box = {
+        x: origin.x,
+        y: origin.y - cluster.above,
+        width: cluster.width,
+        height: cluster.height + cluster.above,
+      };
+      return !obstacles.some((obs) => overlaps(extBox, obs, Math.max(0, gap - 1)));
+    };
+
+    let chosen = candidates.find(isClear);
+    if (!chosen) {
+      const fallback = nearestFreeSpot(
+        {
+          x: donorBox.x + donorBox.width + gap,
+          y: donorBox.y - cluster.above,
+          width: cluster.width,
+          height: cluster.height + cluster.above,
+        },
+        obstacles,
+      );
+      chosen = { x: fallback.x, y: fallback.y + cluster.above };
+    }
+
+    for (const m of cluster.members) {
+      const pos = { x: Math.round(chosen.x + m.dx), y: Math.round(chosen.y + m.dy) };
+      positions.set(m.id, pos);
+      movedOutsideIds.push(m.id);
+      placedObstacles.set(m.id, {
+        x: pos.x,
+        y: pos.y - m.above,
+        width: m.width,
+        height: m.height + m.above,
+      });
+    }
+  }
+
+  return { positions, movedOutsideIds, keptPlaceIds };
+}
+
+/** Plain-English summary matching whether freed members moved outside surviving donors (OS1 `7292a0e6`). */
+export function formatRemovePlacementNote(movedOutsideCount: number, keptPlaceCount: number): string {
+  const plural = (n: number) => `${n} ${n === 1 ? "item" : "items"}`;
+  if (movedOutsideCount === 0) {
+    return `${plural(keptPlaceCount)} left their group and kept their place.`;
+  }
+  if (keptPlaceCount === 0) {
+    return `${plural(movedOutsideCount)} left their group and moved just outside it.`;
+  }
+  return `${plural(movedOutsideCount)} left their group and moved just outside it; ${plural(keptPlaceCount)} kept their place.`;
 }

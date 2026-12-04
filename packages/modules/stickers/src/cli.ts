@@ -103,6 +103,7 @@ export const stickersCli: CliModule = {
     {
       name: "drop",
       title: "Drop a sticker",
+      eager: false,
       description:
         "Put an emoji sticker on the canvas as an item — by id, by name, or the emoji itself. Omit x and y to land beside the leftmost item; name a group with `in` to insert into it. The same act as `isocan sticker drop`.",
       inputSchema: {

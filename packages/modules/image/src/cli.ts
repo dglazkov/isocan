@@ -42,9 +42,23 @@ function resolveItemRef(canvas: CanvasContents, rawRef: string): Item {
 
 interface ImageGenerateOpts {
   edit?: string;
+  input?: string[];
   model?: string;
   idempotencyKey?: string;
   canvas?: string;
+}
+
+function collectInput(value: string, prev: string[] = []): string[] {
+  return [...prev, value];
+}
+
+function resolveMaybeVersionedRef(canvas: CanvasContents, rawRef: string): string {
+  const match = /^(.+?)(@v[1-9]\d*)$/i.exec(rawRef.trim());
+  if (match) {
+    const base = resolveItemRef(canvas, match[1]!);
+    return `${base.id}${match[2]!.toLowerCase()}`;
+  }
+  return resolveItemRef(canvas, rawRef).id;
 }
 
 function register(host: CliHost): void {
@@ -56,6 +70,7 @@ function register(host: CliHost): void {
     .command("generate <prompt>", { isDefault: true })
     .description("Generate a new image or edit an existing item in place")
     .option("--edit <item>", "existing image item to edit (stacks a new version)")
+    .option("--input <item>", "reference item on this canvas (repeatable; supports item@vN)", collectInput, [])
     .option("--model <id>", "override the default image model")
     .option("--idempotency-key <key>", "optional deduplication key for retries")
     .option("--canvas <canvas>")
@@ -67,15 +82,22 @@ function register(host: CliHost): void {
         const ctx = await host.ctxOf(cmd);
         const canvas = await host.resolveCanvas(ctx);
         let editItem: string | undefined;
-        if (opts.edit) {
+        let inputs: string[] | undefined;
+        if (opts.edit || (opts.input && opts.input.length > 0)) {
           const snapshot = await ctx.client.snapshot(canvas.id);
-          editItem = host.resolveItem(snapshot, opts.edit.replace(/^#/, "")).id;
+          if (opts.edit) {
+            editItem = host.resolveItem(snapshot, opts.edit.replace(/^#/, "")).id;
+          }
+          if (opts.input && opts.input.length > 0) {
+            inputs = opts.input.map((ref) => resolveMaybeVersionedRef(snapshot.canvas, ref));
+          }
         }
 
         const answer = await ctx.client.moduleRequest<ImageGenerateResponse>("POST", IMAGE_GENERATE_ROUTE, {
           canvasId: canvas.id,
           prompt: promptCheck.prompt,
           ...(editItem ? { editItem } : {}),
+          ...(inputs ? { inputs } : {}),
           ...(opts.model?.trim() ? { model: opts.model.trim() } : {}),
           ...(opts.idempotencyKey?.trim() ? { idempotencyKey: opts.idempotencyKey.trim() } : {}),
           actor: ctx.actor,
@@ -96,10 +118,11 @@ export const imageCli: CliModule = {
       name: "generate",
       title: "Generate or edit an image",
       description:
-        "Generate a single image on this canvas from a prompt, or pass `editItem` to stack an edited version onto an existing image item. The same act as `isocan image`.",
+        "Generate a single image on this canvas from a prompt, or pass `editItem` / `inputs` (supports `item@vN`) to edit or reference existing items. The same act as `isocan image`.",
       inputSchema: {
         prompt: z.string().trim().min(1).describe("Prompt describing the image to generate or the edit to apply."),
         editItem: z.string().trim().min(1).optional().describe("Optional item id or unique title to edit in place."),
+        inputs: z.array(z.string().trim().min(1)).max(6).optional().describe("Optional reference items on this canvas (supports item@vN)."),
         model: z.string().trim().min(1).optional().describe("Optional image model id override."),
         idempotencyKey: z.string().trim().min(1).optional().describe("Optional idempotency key to deduplicate retries."),
       },
@@ -107,18 +130,25 @@ export const imageCli: CliModule = {
         {
           prompt,
           editItem,
+          inputs,
           model,
           idempotencyKey,
-        }: { prompt: string; editItem?: string; model?: string; idempotencyKey?: string },
+        }: { prompt: string; editItem?: string; inputs?: string[]; model?: string; idempotencyKey?: string },
         host,
       ) => {
         const promptCheck = validateImagePrompt(prompt);
         if (!promptCheck.ok) throw new Error(promptCheck.error);
         const canvas = await host.canvas();
         let resolvedEdit: string | undefined;
-        if (editItem) {
+        let resolvedInputs: string[] | undefined;
+        if (editItem || (inputs && inputs.length > 0)) {
           const snapshot = await canvas.ctx.client.snapshot(canvas.id);
-          resolvedEdit = resolveItemRef(snapshot.canvas, editItem).id;
+          if (editItem) {
+            resolvedEdit = resolveItemRef(snapshot.canvas, editItem).id;
+          }
+          if (inputs && inputs.length > 0) {
+            resolvedInputs = inputs.map((ref) => resolveMaybeVersionedRef(snapshot.canvas, ref));
+          }
         }
         return canvas.ctx.client.moduleRequest<ImageGenerateResponse>(
           "POST",
@@ -127,6 +157,7 @@ export const imageCli: CliModule = {
             canvasId: canvas.id,
             prompt: promptCheck.prompt,
             ...(resolvedEdit ? { editItem: resolvedEdit } : {}),
+            ...(resolvedInputs ? { inputs: resolvedInputs } : {}),
             ...(model ? { model } : {}),
             ...(idempotencyKey ? { idempotencyKey } : {}),
             actor: canvas.ctx.actor,

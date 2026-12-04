@@ -68,6 +68,7 @@ export const clipperCli: CliModule = {
     {
       name: "capture",
       title: "Capture a web clip onto the canvas",
+      eager: false,
       description:
         "Clip an HTTP(S) URL with optional text selection, HTML, or base64 image onto the canvas stamped with clipper.sourceUrl and clipper.capturedAt.",
       inputSchema: {
