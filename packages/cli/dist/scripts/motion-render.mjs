@@ -5,17 +5,17 @@ import {
   browser,
   throughTheDoor,
   until
-} from "./chunk-K4D3YEBX.mjs";
+} from "./chunk-DDRNJMWS.mjs";
 import "./chunk-JYOOXWJZ.mjs";
 
 // scripts/motion-render.mjs
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
-var { DaemonClient } = await import("./src-4L663ZV4.mjs");
+var { DaemonClient } = await import("./src-JU47JWO5.mjs");
 var { classifyAutomaticSource } = await import("./context-reader-VIRTDTMO.mjs");
-var { paths } = await import("./src-Y34NBUSU.mjs");
+var { paths } = await import("./src-OZELCTHX.mjs");
 var { BADGE_COOKIE, canvasPath, canvasUrl } = await import("./src-CNQ36OVI.mjs");
-var { personalCaptureOwner } = await import("./personal-capture-YVMHH5DR.mjs");
+var { personalCaptureOwner } = await import("./personal-capture-JP3IYIKQ.mjs");
 var argv = process.argv.slice(2);
 var arg = (name) => {
   const i = argv.indexOf(name);

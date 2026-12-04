@@ -5,7 +5,7 @@ import {
   browser,
   throughTheDoor,
   until
-} from "./chunk-K4D3YEBX.mjs";
+} from "./chunk-DDRNJMWS.mjs";
 import "./chunk-JYOOXWJZ.mjs";
 
 // scripts/canvas-shot.mjs
@@ -13,11 +13,11 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-var { DaemonClient } = await import("./src-4L663ZV4.mjs");
+var { DaemonClient } = await import("./src-JU47JWO5.mjs");
 var { classifyAutomaticSource } = await import("./context-reader-VIRTDTMO.mjs");
-var { paths } = await import("./src-Y34NBUSU.mjs");
+var { paths } = await import("./src-OZELCTHX.mjs");
 var { BADGE_COOKIE } = await import("./src-CNQ36OVI.mjs");
-var { personalCaptureOwner } = await import("./personal-capture-YVMHH5DR.mjs");
+var { personalCaptureOwner } = await import("./personal-capture-JP3IYIKQ.mjs");
 var { packageBin } = await import("./packageroot-TJ5QKZIE.mjs");
 var cli = packageBin();
 var argv = process.argv.slice(2);

@@ -40,7 +40,7 @@ import {
   waitForFeedback,
   waitForResolvedFeedback,
   wholeLog
-} from "./chunk-WJ2S7MPK.mjs";
+} from "./chunk-WU5KNWQU.mjs";
 import {
   CanvasGroups,
   DaemonClient,
@@ -77,8 +77,8 @@ import {
   retireStrandedIdentities,
   shaOfRoot,
   writeIdentity
-} from "./chunk-UGUPP3OC.mjs";
-import "./chunk-DTOISCG6.mjs";
+} from "./chunk-R64KMKHN.mjs";
+import "./chunk-DYTDYHBT.mjs";
 import {
   prepareDesignDecision,
   publishDesignComparison,
@@ -97,47 +97,7 @@ import {
   prepareDesignVerifierOffer,
   submitDesignReviewWrite,
   validatePreparedDesignReviewWrite
-} from "./chunk-AJUTBBNY.mjs";
-import {
-  designReviewReadings,
-  designReviewSemantic,
-  readDesignReviewReference,
-  readDesignReviews
-} from "./chunk-3FW3KZ2E.mjs";
-import {
-  checkDesignCraft,
-  parseDesignCraftPacket,
-  parseDesignProjection,
-  prepareDesignReconciliation,
-  projectDesignSystem,
-  readDesignCraft,
-  readDesignSystem,
-  reconcileDesignProjection,
-  writeDesignDirection
-} from "./chunk-GONI2U32.mjs";
-import {
-  DESIGN_REVIEW_PROPERTY,
-  changeDesignRequest,
-  designReviewSourceAudit,
-  parseDesignReviewObservations,
-  parseDesignReviewOutput,
-  parseDesignReviewRun,
-  parseDesignVerifierOffer,
-  publishDesignReceipt,
-  readDesignRequestReference,
-  readDesignRequests,
-  readDesignWorkflow,
-  startDesignRequest
-} from "./chunk-4IHOXTAY.mjs";
-import {
-  DaemonRoutes,
-  OPERATIONS_ROUTE,
-  platformFetch
-} from "./chunk-WBEINJW7.mjs";
-import "./chunk-U4ZPMZI4.mjs";
-import "./chunk-XFLHEMLN.mjs";
-import "./chunk-62S3VUCJ.mjs";
-import "./chunk-236HKTFA.mjs";
+} from "./chunk-N76S7RB6.mjs";
 import {
   captureDesignRepair,
   parseDesignRepairBasis,
@@ -155,6 +115,37 @@ import {
   repairDesignScreen
 } from "./chunk-HHGJX3GQ.mjs";
 import {
+  designReviewReadings,
+  designReviewSemantic,
+  readDesignReviewReference,
+  readDesignReviews
+} from "./chunk-FCOTJSHH.mjs";
+import {
+  checkDesignCraft,
+  parseDesignCraftPacket,
+  parseDesignProjection,
+  prepareDesignReconciliation,
+  projectDesignSystem,
+  readDesignCraft,
+  readDesignSystem,
+  reconcileDesignProjection,
+  writeDesignDirection
+} from "./chunk-OUIK3BOL.mjs";
+import {
+  DESIGN_REVIEW_PROPERTY,
+  changeDesignRequest,
+  designReviewSourceAudit,
+  parseDesignReviewObservations,
+  parseDesignReviewOutput,
+  parseDesignReviewRun,
+  parseDesignVerifierOffer,
+  publishDesignReceipt,
+  readDesignRequestReference,
+  readDesignRequests,
+  readDesignWorkflow,
+  startDesignRequest
+} from "./chunk-YWLQTC4Q.mjs";
+import {
   answerDesignQuestions,
   askDesignQuestions,
   questionnaireFailureStatus,
@@ -163,7 +154,13 @@ import {
   readDesignReference,
   readGoverningDesign
 } from "./chunk-VZHKN2DP.mjs";
+import {
+  DaemonRoutes,
+  OPERATIONS_ROUTE,
+  platformFetch
+} from "./chunk-DLXHD6PW.mjs";
 import "./chunk-PKQBK4R5.mjs";
+import "./chunk-U4ZPMZI4.mjs";
 import "./chunk-PU7EMEH3.mjs";
 import {
   ApiError,
@@ -174,7 +171,10 @@ import {
 import "./chunk-5NDVMWWX.mjs";
 import "./chunk-GUY4UN4O.mjs";
 import "./chunk-K4TDP4L5.mjs";
+import "./chunk-XFLHEMLN.mjs";
+import "./chunk-NHXITERP.mjs";
 import "./chunk-XQT7HWLH.mjs";
+import "./chunk-236HKTFA.mjs";
 import "./chunk-JYOOXWJZ.mjs";
 export {
   ApiError,
