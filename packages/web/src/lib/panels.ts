@@ -19,16 +19,38 @@ import { useUiStore } from "../stores/uiStore.ts";
 import { RAIL_PAN_MS, panForDockChange } from "./railpan.ts";
 import { dockStateNow } from "./stage.ts";
 
+const EMBED_SEARCH_KEY = "isocan:embedSearch";
+
 /**
- * The query string this window was LOADED with, read on first ask and kept.
+ * The query string this window was LOADED with, captured eagerly at boot and
+ * persisted in `sessionStorage` while framed (`window.parent !== window`).
  * Being framed is a fact about how the host opened the window, not about the
- * route: the app's own navigation (`/i/<item>`, `/w`) drops the query, and
- * the Chat dock must not come back — nor the host bridge go quiet — the
- * moment somebody opens an item full screen inside the pane.
+ * route: landing on Home (`/?embed=1&chat=0`), clicking a tab (`/p/<id>`),
+ * opening an item full screen (`/i/<item>`), or bouncing through an SSO
+ * redirect drops the query, and the Chat dock must not come back — nor the
+ * host bridge go quiet — inside a framing pane.
  */
-let loadedSearch: string | undefined;
+function captureEmbedSearch(): string {
+  if (typeof window === "undefined") return "";
+  const live = window.location?.search ?? "";
+  if (isEmbedded(live)) {
+    try {
+      window.sessionStorage?.setItem(EMBED_SEARCH_KEY, live);
+    } catch { /* private mode */ }
+    return live;
+  }
+  if (window.parent && window.parent !== window) {
+    try {
+      const saved = window.sessionStorage?.getItem(EMBED_SEARCH_KEY);
+      if (saved && isEmbedded(saved)) return saved;
+    } catch { /* private mode */ }
+  }
+  return live;
+}
+
+let loadedSearch: string | undefined = captureEmbedSearch();
 function searchAtLoad(): string {
-  loadedSearch ??= typeof window !== "undefined" ? window.location.search : "";
+  if (!loadedSearch) loadedSearch = captureEmbedSearch();
   return loadedSearch;
 }
 
