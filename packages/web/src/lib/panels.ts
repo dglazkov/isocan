@@ -25,7 +25,7 @@ const EMBED_SEARCH_KEY = "isocan:embedSearch";
  * The query string this window was LOADED with, captured eagerly at boot and
  * persisted in `sessionStorage` while framed (`window.parent !== window`).
  * Being framed is a fact about how the host opened the window, not about the
- * route: landing on Home (`/?embed=1&chat=0`), clicking a tab (`/p/<id>`),
+ * route: landing on Home (`/?embed=1&chat=0`), clicking a canvas tab,
  * opening an item full screen (`/i/<item>`), or bouncing through an SSO
  * redirect drops the query, and the Chat dock must not come back — nor the
  * host bridge go quiet — inside a framing pane.
