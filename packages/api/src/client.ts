@@ -19,7 +19,7 @@ import { spawn } from "node:child_process";
 import { existsSync, openSync } from "node:fs";
 import path from "node:path";
 import { packageBin, packageRoot } from "@isocan/core/packageroot";
-import { Agent, Dispatcher, EnvHttpProxyAgent, Pool, fetch as undiciFetch, setGlobalDispatcher } from "undici";
+import type { Agent, Dispatcher } from "undici";
 import { isLoopbackBase, runWithRetryMark } from "@isocan/core";
 import type { BadgeStore, SourceRequestContext } from "@isocan/core";
 import { fileBadgeStore, gatewayBaseFor, homeAuthFor, paths, plausibleSha, upgradeVerdict } from "@isocan/server";
@@ -28,13 +28,34 @@ import { isBadgeUpstream } from "./identity.ts";
 import { harnessSessions } from "./harness.ts";
 import { DaemonRoutes, platformFetch, type Health } from "./routes.ts";
 
-if (
-  process.env.https_proxy?.trim() ||
-  process.env.HTTPS_PROXY?.trim() ||
-  process.env.http_proxy?.trim() ||
-  process.env.HTTP_PROXY?.trim()
-) {
-  setGlobalDispatcher(new EnvHttpProxyAgent({ proxyTunnel: false }));
+type UndiciModule = typeof import("undici");
+let undiciPromise: Promise<UndiciModule> | null = null;
+
+/**
+ * Load `undici` lazily so commands that never talk over HTTP (e.g. `--version`,
+ * `--help`) do not read and parse the ~1.4 MB undici bundle chunk at startup.
+ */
+function loadUndici(): Promise<UndiciModule> {
+  if (!undiciPromise) {
+    undiciPromise = import("undici").then((raw) => {
+      // esbuild splits a dynamically imported CJS package behind `export default`,
+      // while Node's native ESM loader exposes named exports alongside `default`.
+      const mod =
+        typeof raw.Agent === "function"
+          ? raw
+          : ((raw as unknown as { default?: UndiciModule }).default ?? raw);
+      if (
+        process.env.https_proxy?.trim() ||
+        process.env.HTTPS_PROXY?.trim() ||
+        process.env.http_proxy?.trim() ||
+        process.env.HTTP_PROXY?.trim()
+      ) {
+        mod.setGlobalDispatcher(new mod.EnvHttpProxyAgent({ proxyTunnel: false }));
+      }
+      return mod;
+    });
+  }
+  return undiciPromise;
 }
 
 const upstreamBadgeStore: BadgeStore = {
@@ -100,8 +121,8 @@ function proxyForBase(base: string, env: NodeJS.ProcessEnv = process.env): strin
  * `Host: <target-host>` over loopback lets the local proxy attach its client certificate and speak
  * TLS upstream.
  */
-function originatingProxyDispatcher(proxyUrl: string): Dispatcher {
-  return new Pool(proxyUrl).compose((dispatch) => (opts, handler) => {
+function originatingProxyDispatcher(mod: UndiciModule, proxyUrl: string): Dispatcher {
+  return new mod.Pool(proxyUrl).compose((dispatch) => (opts, handler) => {
     const { host } = new URL(String(opts.origin));
     const headers =
       opts.headers && typeof opts.headers === "object" && !Array.isArray(opts.headers)
@@ -119,19 +140,21 @@ function proxyFetch(base: string, proxyUrl: string, proxyTunnel?: boolean): type
       );
     };
   }
-  const dispatcher =
-    proxyTunnel === false
-      ? originatingProxyDispatcher(proxyUrl)
-      : new EnvHttpProxyAgent({
-          httpProxy: proxyUrl,
-          httpsProxy: proxyUrl,
-          noProxy: "",
-          proxyTunnel: false,
-        });
+  let dispatcher: Dispatcher | null = null;
   return async (input, init) => {
     try {
-      return (await undiciFetch(input as Parameters<typeof undiciFetch>[0], {
-        ...(init as Parameters<typeof undiciFetch>[1]),
+      const mod = await loadUndici();
+      dispatcher ??=
+        proxyTunnel === false
+          ? originatingProxyDispatcher(mod, proxyUrl)
+          : new mod.EnvHttpProxyAgent({
+              httpProxy: proxyUrl,
+              httpsProxy: proxyUrl,
+              noProxy: "",
+              proxyTunnel: false,
+            });
+      return (await mod.fetch(input as Parameters<UndiciModule["fetch"]>[0], {
+        ...(init as Parameters<UndiciModule["fetch"]>[1]),
         dispatcher,
       })) as unknown as Response;
     } catch (err) {
@@ -198,7 +221,7 @@ function gatewayFetch(base: string, gatewayUrl: string): typeof fetch {
 const CONNECT_BUDGET_MS = 3000;
 const CONNECT_ATTEMPT_MS = 1200;
 
-const connectBounded = new Agent({ connect: { timeout: CONNECT_ATTEMPT_MS } });
+let connectBounded: Agent | null = null;
 
 /**
  * **A connect that TIMED OUT, and nothing else** — undici's own word for the
@@ -251,6 +274,9 @@ function neverLeftThisMachine(err: unknown): boolean {
  */
 function boundedFetch(base: string): typeof fetch {
   return async (input, init) => {
+    init?.signal?.throwIfAborted();
+    const mod = await loadUndici();
+    connectBounded ??= new mod.Agent({ connect: { timeout: CONNECT_ATTEMPT_MS } });
     const started = Date.now();
     for (let attempt = 0; ; attempt++) {
       init?.signal?.throwIfAborted();
@@ -259,9 +285,9 @@ function boundedFetch(base: string): typeof fetch {
         return (await runWithRetryMark(
           { attempt, retriesLeft, signal: init?.signal },
           () =>
-            undiciFetch(input as Parameters<typeof undiciFetch>[0], {
-              ...(init as Parameters<typeof undiciFetch>[1]),
-              dispatcher: connectBounded,
+            mod.fetch(input as Parameters<UndiciModule["fetch"]>[0], {
+              ...(init as Parameters<UndiciModule["fetch"]>[1]),
+              dispatcher: connectBounded!,
             }),
         )) as unknown as Response;
       } catch (err) {

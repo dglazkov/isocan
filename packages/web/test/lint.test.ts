@@ -72,7 +72,7 @@ describe("the hooks rules hold across the web app", () => {
     // Severity in a CALCULATED config is normalised to a number — 2 is
     // "error", 1 is "warn", 0 is off. Asserting the number rather than the
     // word is what makes this catch a downgrade written either way.
-    const severity = (rule: string) => (config.rules?.[rule] as [number] | undefined)?.[0];
+    const severity = (rule: string) => (config?.rules?.[rule] as [number] | undefined)?.[0];
     expect(severity("react-hooks/rules-of-hooks"), "the Pen white-screen").toBe(2);
     expect(severity("react-hooks/exhaustive-deps"), "the ⌘C that copied nothing").toBe(2);
   }, 60_000);
