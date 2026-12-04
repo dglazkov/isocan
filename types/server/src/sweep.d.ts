@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 import type { BadgeEnd, Capability, EndReach, OperatorEnd, SweepReport } from "../../core/src/index.js";
+import { type CreatorOwnership } from "./grants.js";
 import type { BadgeRecord, Desk } from "./desk.js";
 /**
  * **The provenance sweep: revocation's grip** (identity desk, mechanism 4).
@@ -209,7 +210,7 @@ export declare class SweepHub {
  * `report` hears every outcome, per badge — `SweepHub.report`, in the daemon;
  * absent in a test that only wants the count.
  */
-export declare function sweepCanvas(desk: Desk, canvasId: string, creator?: string | null, report?: SweepListener): Promise<SweepReport>;
+export declare function sweepCanvas(desk: Desk, canvasId: string, creator?: string | null, report?: SweepListener, ownership?: CreatorOwnership): Promise<SweepReport>;
 /** What a sweep over several canvases did, and how many it reached. */
 interface SpaceSweepReport extends SweepReport {
     reached: number;

@@ -1,1 +1,0 @@
-import{j as i,L as o}from"./index-r46B8zsl.js";import{PublicCatalogue as r}from"./PublicCatalogue-yyQ-sLN1.js";import"./api-access-D6StVWSn.js";import"./grants-CtidnB1C.js";import"./public-DVFNeRoR.js";function p(){return i.jsxs("main",{className:"public-page",children:[i.jsx(o,{to:"/",children:"← isocan home"}),i.jsx(r,{page:!0})]})}export{p as PublicPage};

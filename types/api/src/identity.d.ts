@@ -265,3 +265,10 @@ export declare function becomeHomePerson(client: DaemonClient, home: string, act
 export declare function writeIdentity(home: string, name: string, fresh?: boolean): Promise<Actor>;
 /** First-run flow: prompt on a TTY, otherwise fail with instructions. */
 export declare function requireIdentity(client: DaemonClient, home: string): Promise<Actor>;
+/**
+ * Resolve the human actor who owns rooms/spaces/groups created from this
+ * machine or proxy badge. If `current` is already a person (or unknown to be an
+ * agent), return `current`; if `current` is an agent, resolve `home:person` or
+ * another person claim on the badge, or claim `identity.json` under `home:person`.
+ */
+export declare function resolveOwnerActor(client: DaemonClient, home: string, current: Actor, noun?: "canvas" | "space" | "group"): Promise<Actor>;

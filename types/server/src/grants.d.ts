@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { type ActorJoins } from "../../core/src/index.js";
+import { type ActorJoins, type ActorKinds } from "../../core/src/index.js";
 import type { Capability, Grant, Group, Space } from "../../core/src/index.js";
 import type { Admission, BadgeRecord, Desk, Provenance } from "./desk.js";
 /**
@@ -135,10 +135,15 @@ interface DoorLookup {
      * group row per door test, memoized by the test itself. */
     group(groupId: string): Promise<Group | null>;
 }
+/** Optional registry state passed to the door and sweep so legacy agent-owned canvases resolve to their person owner. */
+export interface CreatorOwnership {
+    joined?: ActorJoins | undefined;
+    kinds?: ActorKinds | undefined;
+}
 export declare function admittingGrant(desk: Desk, canvasId: string, badge: BadgeRecord, creator?: string | null, via?: DoorLookup, 
 /** Discovery has no presented address, so a link cannot answer it. Bars,
  * named grants and creator floors are still judged by the same door. */
-scope?: "entry" | "discovery"): Promise<DoorAnswer | null>;
+scope?: "entry" | "discovery", ownership?: CreatorOwnership): Promise<DoorAnswer | null>;
 /** The refusal when somebody below `own` tries to change who may enter a
  *  canvas — inviting, revoking, the link, its rung. Its own code, so a client
  *  can say the useful sentence rather than "no". */
@@ -231,7 +236,7 @@ export declare function heldRung(desk: Desk, project: {
  * Optional, and omitting it is the behaviour this had before: a home that
  * has never seen a join has an empty map and an unchanged answer.
  */
-joined?: ActorJoins): Promise<Capability>;
+joined?: ActorJoins, kinds?: ActorKinds): Promise<Capability>;
 /**
  * **What this badge holds over a SPACE** (roles phase 4), for the space
  * routes: the highest rung from the live rows on the space that its
@@ -290,7 +295,7 @@ export declare function capabilityIn(badge: BadgeRecord, canvasId: string): Capa
  * The in-memory record is updated too, so the rest of THIS request sees what
  * the desk now says.
  */
-export declare function heldCapability(desk: Desk, canvasId: string, badge: BadgeRecord, creator?: string | null): Promise<Capability | null>;
+export declare function heldCapability(desk: Desk, canvasId: string, badge: BadgeRecord, creator?: string | null, ownership?: CreatorOwnership): Promise<Capability | null>;
 /**
  * The standing link grant a canvas is born with — "the status quo demoted to
  * data".

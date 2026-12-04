@@ -487,6 +487,10 @@ export declare function personIntoAgent(registry: ActorRegistry, op: ActorJoinOp
  * as the person instead.
  */
 export declare function personRequired(name: string): string;
+/** Refusal code when an agent actor attempts to create/own a canvas, space, or group. */
+export declare const AGENT_OWNER = "agent-owner";
+/** Refusal message when an agent actor attempts to create/own a canvas, space, or group. */
+export declare function agentOwnerMessage(noun: "canvas" | "space" | "group", name: string): string;
 /** The actors folded into others, old id → new id — the wire shape. */
 export declare function actorJoins(registry: ActorRegistry): ActorJoins;
 /**

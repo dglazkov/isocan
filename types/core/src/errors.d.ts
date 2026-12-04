@@ -54,7 +54,7 @@ type OpErrorCode = "design-intent-conflict" | "edit-conflict" | "precondition-co
 /** The acting agent has a ceiling on this canvas (critique phase 2's
  * `note`: a critic's notes, replies and reactions) and this op is above
  * it. Nothing was written; the remedy is the person who enrolled it. */
- | "beyond-ceiling" | "bad-op";
+ | "beyond-ceiling" | "agent-owner" | "bad-op";
 /**
  * **A refusal the home answered.** Every refusal comes over the wire in one
  * shape, `{ error, code?, reason? }`: the code is what a client branches on,
