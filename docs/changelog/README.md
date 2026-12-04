@@ -40,7 +40,7 @@ screen per day, one row per week, open to anyone with the address.
 | **[9 Nov](2026-11-09.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
 | **[7 Nov](2026-11-07.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
 | **[6 Nov](2026-11-06.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
-| **[5 Nov](2026-11-05.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
+| **[5 Nov](2026-11-05.md)** | Journey guardrails | Bounded canvas readiness and browser transport; failure evidence and timing investigation on a draft branch. |
 | **[4 Nov](2026-11-04.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
 | **[3 Nov](2026-11-03.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
 | **[2 Nov](2026-11-02.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
