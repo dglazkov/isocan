@@ -25,13 +25,13 @@
     "@isocan/core": "*",
     "@isocan/rc": "*",
     "@isocan/server": "*",
-    "ws": "^8.18.0",
+    "ws": "^8.23.1",
     "tsx": "^4.19.2"
   },
   "devDependencies": {
     "@types/node": "^22.13.1",
     "jsdom": "^30.0.1",
-    "vite": "^7.0.0",
-    "vitest": "^4.1.11"
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
   }
 }
