@@ -89,7 +89,7 @@ import { useSettledScaleStore } from "../stores/viewportStore.ts";
 import { useGistStore } from "../stores/gistStore.ts";
 import { publishDrag, sendEchoed, setNotice, useCanvasStore } from "../stores/canvasStore.ts";
 import { actorColorIn, useActorColors } from "../lib/colors.ts";
-import { snapBox, unionBox } from "../lib/snap.ts";
+import { prepareSnapTargets, snapBox, unionBox } from "../lib/snap.ts";
 import { COUNTER_SCALED_CSS, nameRoomCss, TEXT_MARK_CSS, UNDER_ROW_CSS, underSlotFor, Z_GIST, Z_ICON, Z_LEGIBLE, Z_MARK, Z_NAME, Z_ROOMY, Z_SPELL, zoomDecisions, type ZoomHeld } from "../lib/chrome.ts";
 import { useNavigate } from "react-router-dom";
 import { itemPath, nodeCapabilitiesFor, workbenchItemPath } from "@isocan/core";
@@ -757,6 +757,7 @@ function ItemViewInner({
     const capturedItems = semantic?.start.canvas.items;
     const capturedMoving = capturedItems ? unionBox(dragIds.map((id) => capturedItems[id]).filter((one) => one !== undefined)) : null;
     const capturedOthers = capturedItems ? Object.values(capturedItems).filter((other) => !draggingIds.has(other.id)) : null;
+    const preparedCapturedSnap = capturedOthers ? prepareSnapTargets(capturedOthers) : undefined;
     const makeRoomSession = !semantic && canvasNow
       ? createMakeRoomDragSession({
           movedIds: draggingIds,
@@ -770,15 +771,12 @@ function ItemViewInner({
 
     // The last move, so ⌘ or Alt going down or up under a still hand re-reads
     // the destination or make-room displacements at once.
-    let last: PointerEvent | null = null;
-    function onKey(ev: KeyboardEvent) {
-      if (last && moved && (ev.key === "Meta" || ev.key === "Control" || ev.key === "Alt")) {
-        onMove({ clientX: last.clientX, clientY: last.clientY, shiftKey: last.shiftKey, altKey: ev.altKey, metaKey: ev.metaKey, ctrlKey: ev.ctrlKey });
-      }
-    }
-    function onMove(ev: Pick<PointerEvent, "clientX" | "clientY" | "shiftKey" | "altKey" | "metaKey" | "ctrlKey">) {
+    type MoveSnapshot = Pick<PointerEvent, "clientX" | "clientY" | "shiftKey" | "altKey" | "metaKey" | "ctrlKey">;
+    let last: MoveSnapshot | null = null;
+    let pendingMove: MoveSnapshot | null = null;
+    let moveRaf = 0;
+    function applyMove(ev: MoveSnapshot) {
       const ui = useUiStore.getState();
-      if (ev instanceof PointerEvent) last = ev;
       if (semantic && !semantic.active()) return;
       const scale = ui.viewport.scale;
       if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < DRAG_SLOP) return;
@@ -803,7 +801,12 @@ function ItemViewInner({
       if (moving) {
         const others = capturedOthers ?? Object.values(items).filter((other) => !draggingIds.has(other.id));
         const threshold = (ev.shiftKey ? SNAP_PX_MAGNETIC : SNAP_PX) / scale;
-        const snap = snapBox({ ...moving, x: moving.x + dx, y: moving.y + dy }, others, threshold);
+        const snap = snapBox(
+          { ...moving, x: moving.x + dx, y: moving.y + dy },
+          others,
+          threshold,
+          preparedCapturedSnap && others === capturedOthers ? { prepared: preparedCapturedSnap } : undefined,
+        );
         dx += snap.dx;
         dy += snap.dy;
         ui.setGuides(snap.guides, snap.spacing);
@@ -826,7 +829,48 @@ function ItemViewInner({
       // Everyone else on the canvas sees it move (groups-by-hand phase 3).
       publishDrag(lift, dx, dy, destination);
     }
+    function flushPendingMove() {
+      if (moveRaf) {
+        cancelAnimationFrame(moveRaf);
+        moveRaf = 0;
+      }
+      if (pendingMove) {
+        const next = pendingMove;
+        pendingMove = null;
+        applyMove(next);
+      }
+    }
+    function onKey(ev: KeyboardEvent) {
+      if (last && moved && (ev.key === "Meta" || ev.key === "Control" || ev.key === "Alt")) {
+        pendingMove = null;
+        if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
+        applyMove({ clientX: last.clientX, clientY: last.clientY, shiftKey: last.shiftKey, altKey: ev.altKey, metaKey: ev.metaKey, ctrlKey: ev.ctrlKey });
+      }
+    }
+    function onMove(ev: PointerEvent) {
+      const snap: MoveSnapshot = {
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+        shiftKey: ev.shiftKey,
+        altKey: ev.altKey,
+        metaKey: ev.metaKey,
+        ctrlKey: ev.ctrlKey,
+      };
+      last = snap;
+      // Coalesce high-frequency pointermove events to at most one snap + store
+      // update per animation frame.
+      pendingMove = snap;
+      if (!moveRaf) {
+        moveRaf = requestAnimationFrame(() => {
+          moveRaf = 0;
+          const next = pendingMove;
+          pendingMove = null;
+          if (next) applyMove(next);
+        });
+      }
+    }
     function onUp(ev: PointerEvent) {
+      flushPendingMove();
       window.clearTimeout(holdTimer);
       publishDrag();
       const state = useUiStore.getState();

@@ -72,7 +72,7 @@ export function makeComment(body: string): NewComment {
  * threads store an offset from their item's origin, so pins follow drags.
  */
 import { usePresentation } from "../lib/canvasPresentation.ts";
-import { presentedOffset, previewedCanvas } from "../lib/presentation.ts";
+import { presentedOffset } from "../lib/presentation.ts";
 
 const liveActorSetCache = new WeakMap<PresenceSession[], Set<string>>();
 function cachedLiveActorIds(sessions: PresenceSession[]): Set<string> {
@@ -126,7 +126,6 @@ export function CommentLayer({ canvasId, actor }: { canvasId: string; actor: Act
 
   const entries = useMemo(() => {
     if (!canvas) return [];
-    const shown = previewedCanvas(canvas, gesture);
     // The main thread has no pin — it lives in the docked panel instead.
     const threads = Object.values(canvas.threads).filter(
       (thread) => !thread.main && (!presentation?.isolate || (thread.anchorItemId && presentation.items[thread.anchorItemId])),
@@ -134,9 +133,18 @@ export function CommentLayer({ canvasId, actor }: { canvasId: string; actor: Act
     return threads.map((thread) => {
       const view = textViews[thread.id];
       const positioned = thread.textAnchor && view?.x !== undefined && view.y !== undefined ? { ...thread, x: view.x, y: view.y } : thread;
-      // While a gesture is live the item has not moved in the replica yet, so
-      // the pin reads the anchor where the hand has it (`previewedCanvas`).
-      const anchor = positioned.anchorItemId ? shown.items[positioned.anchorItemId] : undefined;
+      // While a gesture is live, apply the gesture delta/box to this thread's
+      // anchor in O(1) without cloning all 250 items in `canvas.items`.
+      const baseAnchor = positioned.anchorItemId ? canvas.items[positioned.anchorItemId] : undefined;
+      let anchor = baseAnchor;
+      if (baseAnchor && gesture) {
+        if ("boxes" in gesture) {
+          const box = gesture.boxes.get(baseAnchor.id);
+          if (box) anchor = { ...baseAnchor, ...box };
+        } else if (gesture.itemIds.includes(baseAnchor.id)) {
+          anchor = { ...baseAnchor, x: baseAnchor.x + gesture.dx, y: baseAnchor.y + gesture.dy };
+        }
+      }
       const world = anchor ? presentedOffset(anchor, presentation, positioned) : threadWorldPos(canvas, positioned);
       return {
         thread,

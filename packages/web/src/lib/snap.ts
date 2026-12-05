@@ -79,19 +79,57 @@ function edgesY(box: Box): number[] {
 /** Within half a world unit is "the same line" — items live on integers. */
 const EXACT = 0.5;
 
-function axisSnap(moving: number[], others: number[], threshold: number): { delta: number; lines: number[] } | null {
+function axisSnap(moving: number[], others: readonly number[], threshold: number): { delta: number; lines: number[] } | null {
   let delta: number | null = null;
-  for (const m of moving) {
-    for (const other of others) {
-      const candidate = other - m;
-      if (Math.abs(candidate) > threshold) continue;
-      if (delta === null || Math.abs(candidate) < Math.abs(delta)) delta = candidate;
+  let absDelta = Infinity;
+  for (let i = 0; i < moving.length; i++) {
+    const m = moving[i]!;
+    for (let j = 0; j < others.length; j++) {
+      const candidate = others[j]! - m;
+      const abs = candidate < 0 ? -candidate : candidate;
+      if (abs > threshold) continue;
+      if (abs < absDelta) {
+        delta = candidate;
+        absDelta = abs;
+      }
     }
   }
   if (delta === null) return null;
   const settled = delta;
-  const lines = others.filter((other) => moving.some((m) => Math.abs(m + settled - other) < EXACT));
-  return { delta: settled, lines: [...new Set(lines)] };
+  const lineSet = new Set<number>();
+  for (let j = 0; j < others.length; j++) {
+    const other = others[j]!;
+    for (let i = 0; i < moving.length; i++) {
+      if (Math.abs(moving[i]! + settled - other) < EXACT) {
+        lineSet.add(other);
+        break;
+      }
+    }
+  }
+  return { delta: settled, lines: [...lineSet] };
+}
+
+/** Pre-extracted edge coordinates for a static set of snap targets (computed once at pointerdown). */
+export interface PreparedSnapTargets {
+  others: Box[];
+  edgesX: number[];
+  edgesY: number[];
+}
+
+export function prepareSnapTargets(others: Box[]): PreparedSnapTargets {
+  const xs = new Array<number>(others.length * 3);
+  const ys = new Array<number>(others.length * 3);
+  for (let i = 0; i < others.length; i++) {
+    const b = others[i]!;
+    const k = i * 3;
+    xs[k] = b.x;
+    xs[k + 1] = b.x + b.width / 2;
+    xs[k + 2] = b.x + b.width;
+    ys[k] = b.y;
+    ys[k + 1] = b.y + b.height / 2;
+    ys[k + 2] = b.y + b.height;
+  }
+  return { others, edgesX: xs, edgesY: ys };
 }
 
 /** Optional zoom and spacing tuning for Snap v2. */
@@ -100,6 +138,8 @@ interface SnapBoxOptions {
   zoom?: number;
   /** Override vertical label-row allowance for default spacing candidates. */
   labelRowPx?: number;
+  /** Pre-extracted edges from `prepareSnapTargets` (valid when `zoom` is unset). */
+  prepared?: PreparedSnapTargets;
 }
 
 /**
@@ -111,8 +151,9 @@ export function snapBox(moving: Box, others: Box[], threshold: number, opts?: Sn
   if (threshold <= 0 || others.length === 0) return { dx: 0, dy: 0, guides: [], spacing: [] };
   const visible = opts?.zoom !== undefined ? filterVisibleSnapTargets(others, opts.zoom) : others;
   if (visible.length === 0) return { dx: 0, dy: 0, guides: [], spacing: [] };
-  const x = axisSnap(edgesX(moving), visible.flatMap(edgesX), threshold);
-  const y = axisSnap(edgesY(moving), visible.flatMap(edgesY), threshold);
+  const usePrepared = opts?.prepared && opts.zoom === undefined && opts.prepared.others === others;
+  const x = axisSnap(edgesX(moving), usePrepared ? opts.prepared!.edgesX : visible.flatMap(edgesX), threshold);
+  const y = axisSnap(edgesY(moving), usePrepared ? opts.prepared!.edgesY : visible.flatMap(edgesY), threshold);
   // Equal/neighbour/default spacing only speaks for an axis that alignment did not claim.
   const spaceOpts = opts?.labelRowPx !== undefined ? { labelRowPx: opts.labelRowPx } : undefined;
   const spaceX = x === null ? spacingSnapV2(moving, visible, threshold, "x", spaceOpts) : null;

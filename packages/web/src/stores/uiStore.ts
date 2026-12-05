@@ -876,10 +876,20 @@ export const useUiStore = create<UiStore>((set, get) => {
     setDrag: (drag) => set({ drag }),
     setResize: (resize) => set({ resize }),
     setGroupPreview: (groupPreview) => set({ groupPreview }),
-    setGroupDropTarget: (groupDropTargetId, groupDropOutId = null) => set({ groupDropTargetId, groupDropOutId }),
+    setGroupDropTarget: (groupDropTargetId, groupDropOutId = null) =>
+      set((s) =>
+        s.groupDropTargetId === groupDropTargetId && s.groupDropOutId === groupDropOutId
+          ? s
+          : { groupDropTargetId, groupDropOutId },
+      ),
     setAim: (aim) => set({ aim }),
     setMarquee: (marquee) => set({ marquee }),
-    setGuides: (guides, spacing = []) => set({ guides, spacing }),
+    setGuides: (guides, spacing = []) =>
+      set((s) =>
+        guides.length === 0 && spacing.length === 0 && s.guides.length === 0 && s.spacing.length === 0
+          ? s
+          : { guides, spacing },
+      ),
     setEntered: (enteredItemId) => set({ enteredItemId }),
     setActiveGroup: (activeGroupId) => set({ activeGroupId, enteredItemId: null, selectedItemIds: [] }),
     setGroupDialog: (groupDialog) => set({ groupDialog }),
