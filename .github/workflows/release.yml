@@ -26,27 +26,9 @@ on:
 # Verification runs concurrently across commits. Only publication takes the
 # release lock below; a slow earlier suite must not hold up a newer gate.
 
+# Read-only by default; only `publish` below writes.
 permissions:
-  contents: write # push the release branch and advance `green`
-  #
-  # **Do not add `actions: write` here hoping to fix a workflow-file
-  # rejection.** On 29 Aug both pushes from this job were rejected with
-  # "refusing to allow a GitHub App to create or update workflow
-  # `.github/workflows/grade.yml` without `workflows` permission" on the commit
-  # that added that file. `workflows` is a PAT scope with no `permissions:` key
-  # behind it, so nothing in this block grants it; `actions: write` looks like
-  # the fix and is not.
-  #
-  # **What is NOT understood, and is written down as not understood:** the very
-  # next run pushed the same workflow change to `green` with these same
-  # permissions and was allowed. So the rejection is conditional on something
-  # neither run makes visible — not simply "a workflow file changed". If this
-  # comes back, read the error rather than trusting either story; the step
-  # below now prints exactly what git said.
-  #
-  # The `release` branch no longer carries `.github/` at all. That side IS
-  # explained — its tree stopped containing workflow files, so its push stopped
-  # being a workflow change — and it is right on its own terms besides.
+  contents: read
 
 jobs:
   # The complete suite, duration-balanced across four runners. The immutable
@@ -62,7 +44,7 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           # The release commit names two parents by sha; a shallow clone
           # cannot push a history it does not have.
@@ -96,7 +78,7 @@ jobs:
       - name: Keep test timings
         if: always()
         continue-on-error: true # Telemetry availability does not change the test verdict.
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: test-profile-${{ matrix.shard }}
           path: .isocan/test-profile.json
@@ -117,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           # The release commit names two parents by sha; a shallow clone
           # cannot push a history it does not have.
@@ -178,6 +160,27 @@ jobs:
     needs: [suite, checks]
     if: github.ref == 'refs/heads/main'
     timeout-minutes: 15
+    permissions:
+      contents: write # push the release branch and advance `green`
+      #
+      # **Do not add `actions: write` here hoping to fix a workflow-file
+      # rejection.** On 29 Aug both pushes from this job were rejected with
+      # "refusing to allow a GitHub App to create or update workflow
+      # `.github/workflows/grade.yml` without `workflows` permission" on the commit
+      # that added that file. `workflows` is a PAT scope with no `permissions:` key
+      # behind it, so nothing in this block grants it; `actions: write` looks like
+      # the fix and is not.
+      #
+      # **What is NOT understood, and is written down as not understood:** the very
+      # next run pushed the same workflow change to `green` with these same
+      # permissions and was allowed. So the rejection is conditional on something
+      # neither run makes visible — not simply "a workflow file changed". If this
+      # comes back, read the error rather than trusting either story; the step
+      # below now prints exactly what git said.
+      #
+      # The `release` branch no longer carries `.github/` at all. That side IS
+      # explained — its tree stopped containing workflow files, so its push stopped
+      # being a workflow change — and it is right on its own terms besides.
     # Keep the old group name so an in-flight run of the former workflow also
     # excludes this publisher during rollout. Never cancel a writer midway.
     # Queue all ready publishers (up to GitHub's 100-job bound); arrival order
@@ -187,7 +190,7 @@ jobs:
       cancel-in-progress: false
       queue: max
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           # The release commit names two parents by sha; a shallow clone
           # cannot push a history it does not have.
@@ -260,7 +263,7 @@ jobs:
       # green needs only git after the gate. CLI publication needs Node and
       # dependencies, but no emulator. release.mjs builds the web app itself;
       # skipping prepare here avoids building it twice on the publish runner.
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         if: steps.order.outputs.publish == 'true'
         with:
           node-version-file: .nvmrc
