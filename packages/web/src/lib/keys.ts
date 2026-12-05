@@ -102,3 +102,61 @@ export function crossesCover(e: CoverKey): boolean {
   const key = e.key.toLowerCase();
   return Boolean(e.metaKey || e.ctrlKey) && (key === "k" || key === "o");
 }
+
+const CLOSED_OVERLAY_ANCESTOR_SELECTOR =
+  '[hidden], [inert], [aria-hidden="true"], [data-closed]';
+const BLOCKING_OVERLAY_SELECTOR =
+  '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"]:not([aria-modal="false"]), dialog[open], [role="menu"], [role="listbox"]';
+const SPACE_INTERACTIVE_SELECTOR =
+  'button, a[href], summary, [role="button"], [role="checkbox"], [role="combobox"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="option"], [role="radio"], [role="slider"], [role="switch"], [role="tab"]';
+
+interface OverlayDoc {
+  querySelectorAll(selector: string): Iterable<{
+    hasAttribute?: (name: string) => boolean;
+    closest?: (selector: string) => unknown;
+  }>;
+}
+
+/**
+ * True when a visible modal dialog, menu, or listbox is mounted — ignoring
+ * `keepMounted` closed/hidden/inert portals (Stitch `inputGuards.ts`).
+ */
+export function hasOpenBlockingOverlay(doc?: OverlayDoc | null): boolean {
+  const d = doc === undefined ? (typeof document !== "undefined" ? document : null) : doc;
+  if (!d) return false;
+  for (const el of d.querySelectorAll(BLOCKING_OVERLAY_SELECTOR)) {
+    const closed =
+      Boolean(el.hasAttribute?.("data-closed")) ||
+      (typeof el.closest === "function" && el.closest(CLOSED_OVERLAY_ANCESTOR_SELECTOR) !== null);
+    if (!closed) return true;
+  }
+  return false;
+}
+
+/**
+ * Unified guard for bare `Space` shortcuts (pan / focus toggle): yields Space
+ * to text inputs, native/ARIA interactive controls, and open blocking overlays.
+ */
+export function isSpaceKeyBlocked(
+  target: EventTarget | KeyTarget | null | undefined,
+  activeElement?: EventTarget | KeyTarget | null,
+  doc?: OverlayDoc | null,
+): boolean {
+  const check = (node: EventTarget | KeyTarget | null | undefined): boolean => {
+    if (!node) return false;
+    if (isTyping(node)) return true;
+    const el = node as KeyTarget;
+    if (typeof el.closest === "function" && el.closest(SPACE_INTERACTIVE_SELECTOR) !== null) {
+      return true;
+    }
+    return false;
+  };
+  const active =
+    activeElement === undefined
+      ? typeof document !== "undefined"
+        ? document.activeElement
+        : null
+      : activeElement;
+  if (check(target) || check(active)) return true;
+  return hasOpenBlockingOverlay(doc);
+}

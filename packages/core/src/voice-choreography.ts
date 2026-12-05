@@ -523,3 +523,125 @@ export function parseMediaControlCommand(raw: unknown): MediaControlCommand | nu
 
   return cmd;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Live model capability flags & serialized send scheduler (Stitch editor/live) */
+/* -------------------------------------------------------------------------- */
+
+/** Wire capabilities that vary across Gemini Live model families (Stitch `editor/live/config.ts`). */
+export interface LiveModelCapabilities {
+  readonly model: string;
+  readonly supportsResponseScheduling: boolean;
+  readonly usesAsyncReasoning: boolean;
+  readonly includesAllVideoInTurn: boolean;
+  readonly reGreetOnResume: false;
+}
+
+/** Resolve Live wire capabilities from a model ID without ad-hoc string branching at call sites. */
+export function resolveLiveModelCapabilities(modelId: string): LiveModelCapabilities {
+  const lower = modelId.trim().toLowerCase();
+  const is38 = lower.includes("3.8-live") || lower.includes("3.8") || lower.includes("live-3.8");
+  const isExtendedThinking = lower.includes("extended-thinking") || lower.includes("thinking");
+  return {
+    model: modelId,
+    supportsResponseScheduling: !isExtendedThinking,
+    usesAsyncReasoning: isExtendedThinking,
+    includesAllVideoInTurn: is38,
+    reGreetOnResume: false,
+  };
+}
+
+/** On `usesAsyncReasoning` models, `turnComplete` is not final while `interactionStatus === "IN_PROGRESS"`. */
+export function isLiveTurnSettled(
+  caps: Pick<LiveModelCapabilities, "usesAsyncReasoning">,
+  turnComplete: boolean,
+  interactionStatus?: "IN_PROGRESS" | "IDLE" | string | null,
+): boolean {
+  if (!turnComplete) return false;
+  if (caps.usesAsyncReasoning && interactionStatus === "IN_PROGRESS") return false;
+  return true;
+}
+
+/** Strip `scheduling` from a Live tool response when the active model rejects it. */
+export function sanitizeLiveToolResponse<T extends { scheduling?: unknown }>(
+  caps: Pick<LiveModelCapabilities, "supportsResponseScheduling">,
+  response: T,
+): T {
+  if (caps.supportsResponseScheduling || response.scheduling === undefined) return response;
+  const { scheduling: _omitted, ...rest } = response;
+  return rest as T;
+}
+
+export type LiveSendCategory =
+  | "context_update"
+  | "screen_image"
+  | "annotation"
+  | "periodic_capture"
+  | "deferred_tool_response";
+
+export const LIVE_SEND_DEBOUNCE_MS: Readonly<Record<LiveSendCategory, number>> = {
+  annotation: 3000,
+  periodic_capture: 1500,
+  screen_image: 500,
+  context_update: 0,
+  deferred_tool_response: 0,
+};
+
+export const LIVE_SEND_GAP_MS = 150;
+
+/**
+ * Serializes non-realtime Live WebSocket data sends with per-category debouncing
+ * and a 150ms inter-send gap to prevent 1008 disconnects (Stitch `LiveSendScheduler.ts`).
+ */
+export class LiveSendScheduler {
+  private readonly queue: Array<{ category: LiveSendCategory; execute: () => void }> = [];
+  private readonly lastSend = new Map<LiveSendCategory, number>();
+  private lastAnySendAt = -Infinity;
+  private readonly now: () => number;
+  private readonly gapMs: number;
+  private readonly wait: (ms: number) => Promise<void>;
+  private processing = false;
+  private disposed = false;
+
+  constructor(opts: { now?: () => number; gapMs?: number; wait?: (ms: number) => Promise<void> } = {}) {
+    this.now = opts.now ?? (() => Date.now());
+    this.gapMs = opts.gapMs ?? LIVE_SEND_GAP_MS;
+    this.wait = opts.wait ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
+  }
+
+  enqueue(category: LiveSendCategory, execute: () => void): boolean {
+    if (this.disposed) return false;
+    const debounceMs = LIVE_SEND_DEBOUNCE_MS[category] ?? 0;
+    const prev = this.lastSend.get(category) ?? -Infinity;
+    if (debounceMs > 0 && this.now() - prev < debounceMs) return false;
+    this.queue.push({ category, execute });
+    void this.drain();
+    return true;
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.queue.length = 0;
+  }
+
+  private async drain(): Promise<void> {
+    if (this.processing || this.disposed) return;
+    this.processing = true;
+    while (this.queue.length > 0 && !this.disposed) {
+      const waitMs = this.gapMs - (this.now() - this.lastAnySendAt);
+      if (waitMs > 0) await this.wait(waitMs);
+      if (this.disposed) break;
+      const next = this.queue.shift();
+      if (!next) break;
+      try {
+        next.execute();
+        const ts = this.now();
+        this.lastSend.set(next.category, ts);
+        this.lastAnySendAt = ts;
+      } catch {
+        // Non-fatal: keep draining remaining sends.
+      }
+    }
+    this.processing = false;
+  }
+}

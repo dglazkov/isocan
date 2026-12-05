@@ -15,7 +15,7 @@
  */
 
 import { markdownResource, markdownTargetOffCanvas, itemPath } from "@isocan/core";
-import { isAgentAuthoredItem } from "@isocan/core/careful";
+import { isAgentAuthoredItem, sanitizeMarkdownUrl } from "@isocan/core/careful";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { blobUrl } from "./api.ts";
 import { Link, useLocation } from "react-router-dom";
@@ -23,21 +23,19 @@ import { createContext, useContext, useEffect, useId, useMemo, useRef, useState,
 import type { Root, RootContent } from "hast";
 import { TextAttentionView } from "./TextAttentionView.tsx";
 import type { AttentionDocument } from "./TextAttentionView.tsx";
-import ReactMarkdown, { defaultUrlTransform, type Components, type ExtraProps } from "react-markdown";
+import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkBreaks from "remark-breaks";
 import type { PluggableList } from "unified";
 import { cachedParse } from "./markdown-parse.ts";
 
 /**
- * URL transform that permits image data URIs (data:image/...) in src attributes,
- * falling back to ReactMarkdown's default secure sanitizer for all other URLs.
+ * URL transform that permits base64 raster image data URIs on `src` (never
+ * `image/svg+xml`), strips ASCII controls, and rejects protocol-relative /
+ * backslash tricks and unsafe schemes.
  */
 function safeUrlTransform(url: string, key: string): string {
-  if (key === "src" && /^data:image\/(png|jpe?g|gif|webp|svg\+xml|avif|bmp|ico);base64,/i.test(url)) {
-    return url;
-  }
-  return defaultUrlTransform(url);
+  return sanitizeMarkdownUrl(url, key);
 }
 
 // After remark-parse, which every processor react-markdown builds starts with.
