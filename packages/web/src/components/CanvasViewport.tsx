@@ -1644,12 +1644,40 @@ const dotGrid: ViewportPainter = (el, viewport, prevScale) => {
   el.style.transform = `translate3d(${ox}px, ${oy}px, 0)`;
 };
 
+const worldScaleState = new WeakMap<HTMLDivElement, { cssScale: number; timer: ReturnType<typeof setTimeout> | null }>();
+
 const world: ViewportPainter = (el, viewport, prevScale) => {
   el.style.transform = `translate(${viewport.tx}px, ${viewport.ty}px) scale(${viewport.scale})`;
   if (prevScale !== viewport.scale) {
     // World-space chrome divides by this so a 2px outline is 2px on SCREEN at
-    // any zoom. Only written on zoom so panning never invalidates CSS var inheritance.
-    el.style.setProperty("--scale", String(viewport.scale));
+    // any zoom. Only written on zoom (never pan), and quantized to 8% steps
+    // while actively zooming with an exact 100ms settle write so 60Hz wheel
+    // zooms don't invalidate inherited custom properties across 6,000+ nodes
+    // on every single frame.
+    let state = worldScaleState.get(el);
+    if (!state) {
+      state = { cssScale: Number.NaN, timer: null };
+      worldScaleState.set(el, state);
+    }
+    const relDiff = Number.isFinite(state.cssScale)
+      ? Math.abs(viewport.scale - state.cssScale) / Math.max(state.cssScale, 1e-4)
+      : Infinity;
+    if (relDiff >= 0.08) {
+      state.cssScale = viewport.scale;
+      el.style.setProperty("--scale", String(viewport.scale));
+      if (state.timer !== null) {
+        clearTimeout(state.timer);
+        state.timer = null;
+      }
+    } else {
+      if (state.timer !== null) clearTimeout(state.timer);
+      const exact = viewport.scale;
+      state.timer = setTimeout(() => {
+        state!.timer = null;
+        state!.cssScale = exact;
+        el.style.setProperty("--scale", String(exact));
+      }, 100);
+    }
   }
 };
 
