@@ -1093,3 +1093,13 @@ export const useUiStore = create<UiStore>((set, get) => {
     },
   };
 });
+
+// Keep `useViewportStore` + `useSettledScaleStore` in sync if a caller (e.g. a
+// test) writes `useUiStore.setState({ viewport })` directly instead of calling
+// `setViewport`. Normal 60Hz pan/zoom mutates `cur.viewport` in place without
+// triggering `useUiStore.subscribe`, so this adds zero hot-path overhead.
+useUiStore.subscribe((s, prev) => {
+  if (s.viewport !== prev.viewport) {
+    useViewportStore.getState().setViewport(s.viewport);
+  }
+});

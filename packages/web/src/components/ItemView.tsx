@@ -277,7 +277,7 @@ function ItemViewInner({
       (s.peekedItemId === item.id ? 256 : 0) |
       (s.commentMode ? 512 : 0) |
       (s.hoveredItemId === item.id ? 1024 : 0) |
-      (selLen > 1 ? 2048 : 0) |
+      (s.selectedItemIds.length > 1 ? 2048 : 0) |
       (aimCode << 12)
     );
   });
