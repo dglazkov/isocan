@@ -9,7 +9,8 @@ strict gates. **Next: design-partner phase 7's measured smoke comparison**,
 with the exact [provision request](provision.md): compatible API authentication
 and a $40 ceiling. Independent raters, six participants, authenticated hosted
 acceptance and the rollout decision remain owed. The workflow stays opt-in;
-engineering proofs do not establish quality uplift.
+engineering proofs do not establish quality uplift. Phase 8, a provisional
+direction from reference sites (#1974), is planned and NOT STARTED.
 Read [journey.md](journey.md), [design.md](design.md), then this walk.
 
 The first useful release fixes discovery integrity. The next delivers one
@@ -30,6 +31,7 @@ none of the implementation phases below.
 | C — Design partnership | 3–5 | Contextual craft defaults, reusable systems, useful alternatives and consistent repair | Feature-complete P0 candidate with the journey walked locally |
 | D — Proven default | 7 | The workflow becomes the supported default on both entrances | Controlled comparison, real-user partnership study and hosted acceptance |
 | Craft integration experiment | 6 | Compatible Impeccable guidance using the same context | Bounded integration and incremental evaluation; not a prerequisite for D |
+| Reference directions (planned) | 8 | A provisional direction measured from two or three reference sites, offered as a proposal | Not started; after the P0, not a prerequisite for D |
 
 ```mermaid
 flowchart LR
@@ -434,6 +436,69 @@ candidate and reviewable results comes first.
 - **2026-09-15** — Open: execute the prepared 16-cell smoke comparison after the product owner approves the $40 API-equivalent ceiling and configures compatible isolated authentication. The ordinary subscription login does not authenticate this profile; [provision.md](provision.md) names exact sources, model, bounds and stop rules.
 - **2026-09-15** — Open: three independent reviewers and six intended users must supply the quality and partnership evidence. The product owner supplies access, effort and any compensation; a reviewed smoke result precedes any separately funded full study. Empty forms and synthetic checks are not human observations.
 - **2026-09-15** — Open: the executing agent must walk an authorized hosted canvas and opt-in cohort, then the product owner decides broad enablement against the completed evidence. Local rollback and public dev identity pass; authenticated hosted acceptance and a rollout decision remain unperformed.
+
+## Phase 8 — A provisional direction from reference sites
+
+**Status: NOT STARTED.** Planned 5 December 2026 as Unison outcome #1974. Nothing is built: this build has no `design extract` verb, and nothing below is available today.
+
+**Depends on:** phases 3 and 4 (scoped systems, the provisional direction,
+alternatives), and proactive-agent phase 1's proposals: Keep, Compare, Delete
+and the taste note. Motion tokens belong to motion phase 4 (#1975). It sits
+after the P0 and is no part of phase 7's rollout.
+
+**Outcome:** `isocan design extract <url> [<url>…]` against one to three
+reference sites yields a provisional direction scoped to a canvas or group,
+offered as a proposal. It never becomes the governing system by itself.
+
+- **The name.** `design extract`, not "taste": `isocan taste` already writes
+  "What your deletes taught" (`packages/cli/src/propose.ts`).
+- **Through the import path.** Extract writes measured values as custom
+  properties or W3C token JSON and runs `design import --dry-run` on that
+  file. Today import takes a local file, never a URL. It reads colours, type
+  roles, radii and spacing, and names what it cannot place (a shadow, a
+  `--duration-fast`). An import without `--dry-run` writes a version of the
+  scope's own system and makes it govern, so extract never runs one.
+- **Into a proposal.** The dry-run DESIGN.md goes through `isocan propose
+  <source> <file>`. That needs a source item, a `kind:ref` cite (there is no
+  URL kind yet) and a why, and is capped at five open proposals per agent.
+  Keep is `choose`: it folds the proposal in as the next version of its
+  source. Beneath the target scope's own DESIGN.md, a Keep therefore makes it
+  govern that scope, as the person's own one-undo act. `choose` has no scope
+  isolation, so the source must be the system owned by exactly that scope:
+  beneath an inherited system (an ancestor's or the canvas's), a Keep would
+  version it and change every scope it governs. Compare opens the two side by
+  side. Delete trashes the proposal and sends its author a `deleted` comment.
+  The author's `isocan taste` line writes the taste note; the Delete alone
+  does not. Open: a scope with no DESIGN.md of its own (the first system, or
+  one that only inherits) has nothing safe to propose beneath, and the
+  research below warns against `choose` onto a brief.
+- **Measured apart from inferred.** Tokens come from computed styles. Rationale
+  is inference and goes in a `design direction` with `stage: provisional`,
+  saying so in its words. The direction record has no "inferred" field;
+  whether it gains one is open.
+- **Two or three references, scoped.** One reference is allowed and warned
+  about. `--in <group>` scopes the result as import and direction do. The
+  [design-partner research](../../research/2026-09-14-design-partner.md) (§5)
+  says not to infer a universal taste profile from one decision.
+- **The system, never the brand.** No logos, copy or images reach the output,
+  and token names stay generic.
+- **The browser stays optional.** A `.agents/skills` skill drives the browser
+  `canvas shot` already uses (`scripts/lib/browser.mjs`). The CLI is a thin
+  layer over `design import --dry-run`, and the daemon gains no dependency.
+  Without a browser, a token file through `design import --dry-run` works
+  today.
+- **Motion.** Durations and easings land in the motion tokens motion phase 4
+  (#1975) adds to the design system; extract reads into that set. Until then
+  import names them as unplaced.
+
+**Proof:** on a scratch daemon with synthetic Acme reference pages,
+`design extract` of two references gives a dry-run direction whose tokens
+match the pages' computed styles, with its rationale marked inferred. Keep
+folds it into its source; Delete leaves the governing system unchanged and
+the author's answer adds a taste-note line. No logo, text or image from the
+pages appears in the output. `npm ls` shows no new daemon dependency. The
+agent guide's design topic teaches the verb, which `surface.test.ts` then
+holds it to.
 
 ## Outside this P0
 

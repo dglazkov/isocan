@@ -16,7 +16,8 @@ and a person's walk.
 CLOSED; motion phase 3 is PART-DONE, waiting only on a person's
 [walk](../../verify/2026-10-22-motion-in-the-browser.md) — whether motion
 feels right on their own drawings, which no check can say. Nothing is
-waiting on code.
+waiting on code. Motion phase 4, options from several engines (#1975), is
+planned and NOT STARTED.
 
 ---
 
@@ -102,3 +103,58 @@ whether the motion feels right, which no check can say.
 - **2026-10-25** — The follower check now reads a bell's start, so pulses that fire together warn; before, bell-only moves were skipped silently. `orbit` carries its one-beat lag in each wave's phase, not `follows`: a loop has no start for a follower to trail.
 - **2026-10-25** — Open: the person's walk in `docs/verify/2026-10-22-motion-in-the-browser.md` — whether motion feels right on their own drawings, whether the WebM and GIF play in Safari, Slack and a slide, and whether GIF palettes band. Waits on Dion.
 
+
+## Phase 4 — Options from several engines
+
+**Status: NOT STARTED — planned 5 Dec 2026 as Unison outcome #1975. Nothing below is built: there is no `motion export`, no `motion new --from`, no motion tokens and no second engine.**
+
+Asking for motion gives the person several options, each published as a
+variation by a different motion skill or engine, with its tradeoffs stated:
+license, whether it renders deterministically, size, editability. They are
+tried, compared and one is kept, on the alternatives machinery isocan
+already has (`parent` lineage, `prefer`, Compare, `choose` and `converge`);
+the rejected options stay in history.
+
+- **Pluggable sources**, each declaring its license and determinism:
+  isocan's own recipes (`assemble`, `reveal`, `idle`, `orbit`, `emphasis`)
+  and engine, the deterministic default; HyperFrames; Lottie (the
+  `@isocan/lottie` module already plays it); GSAP; CSS.
+- **HyperFrames in and out**: `motion new --from composition.html` and
+  `motion export --hyperframes`. isocan's engine still plays, scrubs and
+  takes comments on the canvas.
+- **Motion tokens** (durations, easings, springs) in the design system beside
+  colour and type. Every option takes its timing from them, and
+  `design check` flags a duration or easing off the tokens.
+  `design extract` (#1974, design-partner phase 8) reads them from a
+  reference site into the same set.
+- **Remotion is at most an opt-in export skill, never a dependency.** Nothing
+  in core or the daemon depends on it: as #1975 records it, Remotion needs a
+  company licence above three people and charges per automated render.
+
+What the code says first, 5 Dec 2026, for whoever builds this:
+
+- `motion new` takes SVG items only. "Animate this" on any other kind of item
+  has no path yet.
+- A motion item records `motionSources`, not `parent`. `choose` folds a
+  variation into its parent as the next version and checks no kind, so a
+  motion whose `parent` is its source SVG would turn that SVG into an HTML
+  motion on Keep. The options need a parent of their own kind, or a recorded
+  decision instead of `choose`. A Lottie option is a different item kind
+  again.
+- `design.md` §6 has a motion run nobody else's code. A HyperFrames
+  composition driving GSAP is script, so import has to translate it into a
+  spec, or that rule changes on purpose.
+- DESIGN.md has no motion tokens. `design import` names `--duration-fast` as
+  having no home, and `design check` has no motion rule.
+- The render page calls `render(t)`; an option it cannot seek frame by frame
+  is not deterministic and must say so.
+
+**Proof:** on a scratch daemon with a synthetic Acme item, one "animate"
+request yields at least three variations from at least two sources, each
+with its lineage, a declared license and a determinism flag; choosing one
+converges them with the rest kept in history. A HyperFrames composition
+imports, plays and scrubs on the canvas and exports back to valid
+HyperFrames HTML. With motion tokens in the design system, every
+variation's durations and easings come from them, and `design check` flags
+a hand-edited off-token duration. `npm ls` in core and the daemon shows no
+Remotion.
