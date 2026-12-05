@@ -199,7 +199,7 @@ export function FrontPage({ onIdentity }: { onIdentity: (actor: Actor) => void }
       <footer className="front-foot">
         <div>
           isocan is open source; the code and the longer story are{" "}
-          <a href="https://github.com/dglazkov/isocan">on GitHub</a>. You do not
+          <a href="https://github.com/google-labs-code/isocan">on GitHub</a>. You do not
           need any of it to run the three steps.
         </div>
         {/* Said in the sentence, not only in the link, so that a reader who

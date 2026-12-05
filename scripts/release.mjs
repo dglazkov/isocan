@@ -3,7 +3,7 @@
  * Publish the `release` branch: this tree, plus the built web app, minus the
  * manifest keys that make npm's git installer choke.
  *
- * Why a branch at all. `npm i -g github:dglazkov/isocan` never worked, and the
+ * Why a branch at all. `npm i -g github:google-labs-code/isocan` never worked, and the
  * error blamed something else (#47). npm's git fetcher decides a package
  * "needs preparation" when its manifest has any of `workspaces`, `prepare`,
  * `build`, `preinstall`, `install`, `postinstall` or `prepack`
@@ -991,7 +991,7 @@ async function main() {
     console.error(`release: ${commit.slice(0, 7)} built from ${head.slice(0, 7)} (${subject})`);
     if (push) {
       git("push", "origin", "release:release", { stdio: "inherit" });
-      console.error("release: pushed — `npm i -g github:dglazkov/isocan#release`");
+      console.error("release: pushed — `npm i -g github:google-labs-code/isocan#release`");
     } else {
       console.error("release: not pushed — `git push origin release:release` when ready");
     }

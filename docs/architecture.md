@@ -861,7 +861,7 @@ nothing else, `daemon.ts` reaches that package by dynamic import inside
 the one branch that picks a backing, and `test/packaging.test.ts`
 asserts both halves. The measurement that decided it: those two
 libraries are 156 packages and ~43 MiB, and
-`npm i -g github:dglazkov/isocan#release` resolves the ROOT manifest
+`npm i -g github:google-labs-code/isocan#release` resolves the ROOT manifest
 only — so an installed CLI stays at 81 packages and 18.6 MiB, and could
 not resolve the specifier even if something asked for it.
 

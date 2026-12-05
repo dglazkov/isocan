@@ -66,7 +66,7 @@
 #
 # It is not the `release` branch, and `green` is not a second one. `release` is
 # REGENERATED CONTENT — scripts/release.mjs builds it, and
-# `github:dglazkov/isocan#release` is what people install from — and both
+# `github:google-labs-code/isocan#release` is what people install from — and both
 # AGENTS.md and cloudbuild.yaml are explicit that it is not a gate and must
 # never become one. `green` is not content at all: it is main's own commit,
 # moved forward, and being a gate is its entire job.

@@ -11,7 +11,7 @@ Someone runs the home. [innkeeper.md](../multiuser/innkeeper.md) chose that
 posture out loud and listed what the operator answers for; the terms page
 promises four acts on the strength of it — kill a badge, revoke a grant,
 delete a canvas, refuse somebody at the door. Issue
-[#77](https://github.com/dglazkov/isocan/issues/77) is the finding that none
+[#77](https://github.com/google-labs-code/isocan/issues/77) is the finding that none
 of the four exists for the operator: every route acts only inside the
 caller's own access, and a takedown today is a hand edit in Firestore.
 

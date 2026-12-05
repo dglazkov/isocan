@@ -170,7 +170,7 @@ modules is a second copy of a fact.
 
 **Status: CLOSED.** 4–9 September 2026 — built, as this file's *Where we are* says (phases 1–4.5).
 
-*Built 9 Sep 2026, from [#156's field report](https://github.com/dglazkov/isocan/issues/156#issuecomment-5603055567).*
+*Built 9 Sep 2026, from [#156's field report](https://github.com/google-labs-code/isocan/issues/156#issuecomment-5603055567).*
 
 @romannurik built a sticker item type against the real API and listed five
 things he had to change in core to do it. Followed back to their causes they

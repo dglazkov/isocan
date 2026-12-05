@@ -1,6 +1,6 @@
 # Isocan Canvas for Antigravity
 
-The [isocan](https://github.com/dglazkov/isocan) canvas bound to your
+The [isocan](https://github.com/google-labs-code/isocan) canvas bound to your
 workspace, beside the Antigravity chat. Every part of it is an `isocan` CLI
 command, so the plugin can do nothing the CLI cannot.
 
@@ -22,7 +22,7 @@ command, so the plugin can do nothing the CLI cannot.
 
 ## Install
 
-It needs the `isocan` CLI (`npm i -g github:dglazkov/isocan#release`) and
+It needs the `isocan` CLI (`npm i -g github:google-labs-code/isocan#release`) and
 `node` on Antigravity's PATH. The `#release` install carries `plugins/antigravity/`
 alongside the CLI, so no clone of the repository is needed:
 

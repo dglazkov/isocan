@@ -25,13 +25,13 @@ reference alongside it, and is also written for you.
 
 ## If `isocan` isn't there
 
-This skill can arrive without the tool (`npx skills add dglazkov/isocan`
+This skill can arrive without the tool (`npx skills add google-labs-code/isocan`
 installs this file alone). If `isocan --version` fails, one command installs
 it and sets up the directory you are in — the repo is the package, no registry
 involved:
 
 ```sh
-npx github:dglazkov/isocan#release setup   # CLI on PATH, skill, daemon, app
+npx github:google-labs-code/isocan#release setup   # CLI on PATH, skill, daemon, app
 ```
 
 It is idempotent — run it whenever you land somewhere new — and it puts
@@ -41,7 +41,7 @@ Keep the `#release` on the spec — without it npm installs nothing usable.
 Setup's report says where the CLI landed, and if your shell cannot see it (a
 non-login subshell often can't see nvm's or asdf's directories) that line
 carries the `export PATH=…` that reaches it. Prefixing every command with
-`npx github:dglazkov/isocan#release` also works, with no install at all.
+`npx github:google-labs-code/isocan#release` also works, with no install at all.
 
 ## The one rule to carry in
 

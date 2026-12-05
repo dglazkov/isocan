@@ -4,7 +4,7 @@
 [journey.md](journey.md)'s front matter; the journeys are the acceptance
 suite, this doc is the argument, and [phases.md](phases.md) is the walk.
 
-The debt is [#77](https://github.com/dglazkov/isocan/issues/77), filed by
+The debt is [#77](https://github.com/google-labs-code/isocan/issues/77), filed by
 Dimitri on 25 August: *a daemon that hosts other people has no
 administrative surface.* `/terms` (`packages/web/src/lib/terms.ts:148`)
 tells strangers the operator can kill a badge, revoke a grant, delete a

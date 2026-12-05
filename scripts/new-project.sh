@@ -33,12 +33,12 @@
 #
 #   ./scripts/new-project.sh acme-widgets
 #   ./scripts/new-project.sh acme-widgets --agents claude,codex --launch
-#   ./scripts/new-project.sh --from dglazkov/isocan --agents claude,codex
+#   ./scripts/new-project.sh --from google-labs-code/isocan --agents claude,codex
 #   ./scripts/new-project.sh --here --no-github
 #
 set -euo pipefail
 
-INSTALL_SPEC="github:dglazkov/isocan#release"
+INSTALL_SPEC="github:google-labs-code/isocan#release"
 AGENT_BRIEF='Use the isocan-collab skill. Name yourself, appear on the canvas, then park on isocan wait.'
 GENERIC_BRIEF='Read .agents/skills/isocan-collab/SKILL.md, then run isocan --agent-help and follow it.'
 
@@ -106,7 +106,7 @@ if [ "$here" = 1 ]; then
   root="$PWD"
 else
   # `--from` names the directory the way `git clone` does — the last path
-  # segment, minus `.git` — so `--from dglazkov/isocan` needs no second word.
+  # segment, minus `.git` — so `--from google-labs-code/isocan` needs no second word.
   if [ -z "$name" ] && [ -n "$from" ]; then
     name="$(basename "${from%.git}")"
   fi

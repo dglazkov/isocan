@@ -8,7 +8,7 @@ note: designed 18 Sep 2026 from #332; phases 0 to 5 built (phases 4 and 5 comple
 # The first minute — the journeys
 
 **18 September 2026.** Three journeys, each a thing the agent in
-[#332](https://github.com/dglazkov/isocan/issues/332) does in the first minute
+[#332](https://github.com/google-labs-code/isocan/issues/332) does in the first minute
 of a turn, with the number that says it is fixed. She runs in a hosted sandbox:
 4 cores, a slow file system, a fresh disk every so often, an egress proxy as
 her only way out, and a badge held outside the sandbox. The numbers on the
@@ -20,7 +20,7 @@ The targets are proposed, not decided.
 A new sandbox has Node and nothing else. She runs one install line and then
 her first command.
 
-- **Today:** `npm install -g github:dglazkov/isocan#release` takes 35 s and
+- **Today:** `npm install -g github:google-labs-code/isocan#release` takes 35 s and
   installs 227 packages. It is the one thing that puts a cold reply over a
   minute.
 - **Target:** install in under 5 s, with no dependency to resolve.

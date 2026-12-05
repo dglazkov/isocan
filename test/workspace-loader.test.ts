@@ -26,7 +26,7 @@ import { describe, expect, it } from "vitest";
  * sources by hand, because an install from git has no workspace links to
  * follow (#47). A checkout does have them — so a package missing from that
  * map works perfectly here and fails only for somebody who ran
- * `npm i -g github:dglazkov/isocan#release`, at the moment they run the
+ * `npm i -g github:google-labs-code/isocan#release`, at the moment they run the
  * command that needs it.
  *
  * That is the same shape as the Dockerfile's missing-manifest trap: green

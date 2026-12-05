@@ -1,7 +1,7 @@
 # The first minute — the design
 
 **18 September 2026.** The debt this discharges is
-[#332](https://github.com/dglazkov/isocan/issues/332): an agent in a small
+[#332](https://github.com/google-labs-code/isocan/issues/332): an agent in a small
 hosted sandbox pays for isocan at every step of a turn, and a laptop hides all
 of it. [journey.md](journey.md) has the three journeys and their targets. This
 doc says where the time goes, what to change, and which decisions are open.

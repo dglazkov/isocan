@@ -380,7 +380,7 @@ rolled back to aaa1111 from 4da3862
 ```
 
 Every step of that is real: a global install of this branch on a scratch npm
-prefix, a real `npm install` of `github:dglazkov/isocan#release`, a real
+prefix, a real `npm install` of `github:google-labs-code/isocan#release`, a real
 daemon started from the candidate tree and asked which commit it was, and a
 real symlink flip that `isocan` on PATH then resolved through. The scratch
 `ISOCAN_HOME` and scratch `npm_config_prefix` are what kept it off the
@@ -467,7 +467,7 @@ build a running daemon resolved into is not eligible for deletion, however
 old.
 
 **Where builds come from is a core constraint, because npm can fetch exactly
-one build.** `INSTALL_SPEC` is `github:dglazkov/isocan#release` — the *tip*.
+one build.** `INSTALL_SPEC` is `github:google-labs-code/isocan#release` — the *tip*.
 So the swap installs the tip only when the tip's manifest claims the sha the
 verdict named. When the home is ahead of the tip (pipelines lag), the upgrade
 installs nothing and reports why. It never installs whatever the tip happens

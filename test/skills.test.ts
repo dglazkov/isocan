@@ -59,7 +59,7 @@ describe("agent skills are shared, not copied", () => {
     /* A rival is a SECOND ORIGINAL of a skill that already has one: the fork
        with a delay fuse this file exists to stop. A skill that belongs to one
        harness and is deliberately not shared is a different thing — `spin`
-       is this repo's own workflow, and `npx skills add dglazkov/isocan` must
+       is this repo's own workflow, and `npx skills add google-labs-code/isocan` must
        hand a stranger the collaboration skill and nothing else (AGENTS.md,
        "The conductor"). So a harness-only skill is admitted exactly when the
        house rules name it, which keeps the exception from being silent.

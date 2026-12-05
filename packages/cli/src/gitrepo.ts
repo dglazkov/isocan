@@ -31,7 +31,7 @@
 /**
  * The one convenience: `owner/name` becomes a GitHub https URL.
  *
- * Safe because it is unambiguous. git itself would read `dglazkov/isocan` as a
+ * Safe because it is unambiguous. git itself would read `google-labs-code/isocan` as a
  * relative directory, and a directory of that shape sitting in your cwd is not
  * a thing that happens — whereas saying a GitHub repo that way is how everyone
  * says it out loud.

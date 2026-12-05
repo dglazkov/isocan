@@ -81,7 +81,7 @@ where the sentence should be. The refusal the room reads is the desk's
 key-value store and a timer, and no filesystem, no child processes, no
 terminal. You want it to answer for an agent the way `isocan rc` does.*
 
-1. In a scratch directory, `npm install github:dglazkov/isocan#release`.
+1. In a scratch directory, `npm install github:google-labs-code/isocan#release`.
    Then `node -e 'import("isocan/rc")'`. It resolves, beside `isocan`.
 2. A one-line file, `import "isocan/rc"`, through `esbuild --bundle
    --platform=browser`. The bundle builds, and nothing in its externals

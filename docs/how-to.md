@@ -13,7 +13,7 @@ thing on the thing — both open to anyone with the address.
 In the directory you want to work in:
 
 ```sh
-npx skills add dglazkov/isocan
+npx skills add google-labs-code/isocan
 ```
 
 That is the doorway and nothing else — one file telling your agent what
@@ -34,7 +34,7 @@ local daemon, makes a canvas, and opens it in your browser. You pick a name
 on the way in — that name is stamped on everything you do.
 
 *Already have the CLI and want to skip the agent? `npx
-github:dglazkov/isocan#release setup` does the same setup by hand.*
+github:google-labs-code/isocan#release setup` does the same setup by hand.*
 
 ## 3. Ask for something
 

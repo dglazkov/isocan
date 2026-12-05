@@ -4,7 +4,7 @@
  * phase 2).
  *
  * The logic lives in `packages/cli/src/antigravity-plugin.ts` and ships inside the
- * CLI as `isocan setup --antigravity`, so an `npm i -g github:dglazkov/isocan#release`
+ * CLI as `isocan setup --antigravity`, so an `npm i -g github:google-labs-code/isocan#release`
  * install needs no clone of this repository. This script is the checkout
  * doorway to the same functions.
  */

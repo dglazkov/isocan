@@ -21,6 +21,13 @@ notice. A what's-new with an entry every day is one nobody believes by the
 second week.
 
 
+## 4 December 2026
+
+- **isocan's repository now lives at
+  [google-labs-code/isocan](https://github.com/google-labs-code/isocan).**
+  The install command is `npx github:google-labs-code/isocan#release setup`.
+  The old `dglazkov/isocan` command still works through GitHub's redirect.
+
 ## 15 November 2026
 
 - **Design systems that travel between Exact apps.** `isocan exact system

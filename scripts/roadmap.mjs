@@ -32,7 +32,7 @@ const repo = process.env.ISOCAN_REPO_ROOT ?? fileURLToPath(new URL("..", import.
 
 /** The roadmap's own canvas on isocan.io — the one the README and the guides link. */
 const ROADMAP_CANVAS = "prj_OE-AuGl119";
-const GITHUB_DOCS = "https://github.com/dglazkov/isocan/blob/main/docs/";
+const GITHUB_DOCS = "https://github.com/google-labs-code/isocan/blob/main/docs/";
 
 /**
  * **One reader, and now one process.**
@@ -217,7 +217,7 @@ lines.push(
   "| --- | --- | --- | --- |",
 );
 for (const w of [...owed].sort((a, b) => (a.status === b.status ? a.rel.localeCompare(b.rel) : a.status === "broken" ? -1 : 1))) {
-  const issue = w.issue ? ` · [#${w.issue}](https://github.com/dglazkov/isocan/issues/${w.issue})` : "";
+  const issue = w.issue ? ` · [#${w.issue}](https://github.com/google-labs-code/isocan/issues/${w.issue})` : "";
   lines.push(`| **${w.status}** | [${w.title}](${href(w.rel)}) — ${w.never ?? ""} | ${w.since ?? "—"} | ${w.needs ?? ""}${issue} |`);
 }
 lines.push("");
@@ -232,7 +232,7 @@ for (const state of ["blocked", "partial", "designed", "open", "built", "noted",
     const see = d.see.length ? ` · see ${d.see.join(", ")}` : "";
     // The issue that follows the work, when the doc names one. A link, so the
     // roadmap is one click from where the work actually moves.
-    const issue = d.issue ? ` · [#${d.issue}](https://github.com/dglazkov/isocan/issues/${d.issue})` : "";
+    const issue = d.issue ? ` · [#${d.issue}](https://github.com/google-labs-code/isocan/issues/${d.issue})` : "";
     lines.push(
       `| ${d.kind === "project" ? "**project**" : "research"} | [${d.title}](${href(d.rel)}) | ${d.since ?? "—"} | ${why}${see}${issue}${loopNote(d)} |`,
     );
@@ -342,7 +342,7 @@ function canvasCard(markdown, sha) {
     .replace(/^<!--[\s\S]*?-->\n/, "")
     .replace(/\]\((?!https?:|#|mailto:)([^)\s]+)\)/g, (_, rel) => `](${GITHUB_DOCS}${rel})`);
   return (
-    `> Generated from \`main\` at [\`${sha}\`](https://github.com/dglazkov/isocan/commit/${sha}) by ` +
+    `> Generated from \`main\` at [\`${sha}\`](https://github.com/google-labs-code/isocan/commit/${sha}) by ` +
     "`scripts/roadmap.mjs --publish`. Edit a document's front matter, not this card.\n\n" +
     body
   );

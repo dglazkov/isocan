@@ -525,7 +525,7 @@ export function normalizeHomeUrl(raw: string): string {
  * copy in the web app would be a branchless spec waiting to happen, in the one
  * place `test/packaging.test.ts` could not see it. It sees this one.
  */
-export const INSTALL_SPEC = "github:dglazkov/isocan#release";
+export const INSTALL_SPEC = "github:google-labs-code/isocan#release";
 
 /**
  * **Where a canvas is born on a machine nobody has configured** — phase 14's
@@ -572,7 +572,7 @@ export const DEFAULT_HOME_URL = "https://isocan.io";
  *
  * A different command from `INSTALL_SPEC`'s and deliberately so: that one
  * installs the CLI, this one installs only the *skill* — the doorway file that
- * tells an agent what isocan is and that `npx github:dglazkov/isocan#release
+ * tells an agent what isocan is and that `npx github:google-labs-code/isocan#release
  * setup` is how it gets hands. A stranger who has never run isocan has no
  * reason to install a CLI yet; they have an agent, and the agent installs the
  * rest itself. So this is the line the front page hands over, and the line
@@ -584,12 +584,12 @@ export const DEFAULT_HOME_URL = "https://isocan.io";
  * carries no `#release` because it names a *repo* to `npx skills`, not a
  * package to npm, so the branchless-spec hazard (#47) does not apply.
  */
-export const SKILL_INSTALL_COMMAND = "npx skills add dglazkov/isocan";
+export const SKILL_INSTALL_COMMAND = "npx skills add google-labs-code/isocan";
 
 /**
  * **Scene 5's one command, built rather than written.**
  *
- *     npx github:dglazkov/isocan#release setup isocan.io/p/7f3a…#<pass>
+ *     npx github:google-labs-code/isocan#release setup isocan.io/p/7f3a…#<pass>
  *
  * "Priya's three steps collapsed to a line, because the address carries
  * everything setup would otherwise ask." `npx` and not `npm i -g` on purpose:
@@ -611,7 +611,7 @@ export function setupCommand(origin: string, canvasId: string, token?: string): 
  * already has running.**
  *
  *     use isocan. Run this in the current directory to join the canvas:
- *       npx github:dglazkov/isocan#release setup isocan.io/p/7f3a…#<pass>
+ *       npx github:google-labs-code/isocan#release setup isocan.io/p/7f3a…#<pass>
  *     Then run `isocan --agent-help` and follow its instructions.
  *
  * The same pass as {@link setupCommand}, in the shape
@@ -670,7 +670,7 @@ export function localAgentInstructions(origin: string, canvasId: string, token?:
  * **Scene 6's line — what Inna pastes into a cloud session's prompt box.**
  *
  *     use isocan. This workspace is disposable, so set up with no local copy:
- *       ISOCAN_DIRECT=1 npx github:dglazkov/isocan#release setup isocan.io/p/7f3a…#<pass>
+ *       ISOCAN_DIRECT=1 npx github:google-labs-code/isocan#release setup isocan.io/p/7f3a…#<pass>
  *     Then run `isocan --agent-help` and follow its instructions.
  *
  * The sibling of {@link setupCommand}, and deliberately a different KIND of

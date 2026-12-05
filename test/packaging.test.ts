@@ -21,8 +21,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 /**
- * The repo is the package: `npx github:dglazkov/isocan#release` and
- * `npm i -g github:dglazkov/isocan#release` install this tree directly, no
+ * The repo is the package: `npx github:google-labs-code/isocan#release` and
+ * `npm i -g github:google-labs-code/isocan#release` install this tree directly, no
  * registry involved (#42). Everything that makes that work was learned the
  * hard way — this file remembers it.
  */
@@ -190,7 +190,7 @@ describe("installable straight from git", () => {
     // The root manifest once carried a copy of what the CLI needs at runtime
     // (DC-2 removed it), and @google-cloud/firestore and @google-cloud/storage
     // were the first dependencies that must NOT be — 156 packages and ~43 MiB
-    // onto every `npm i -g github:dglazkov/isocan#release`, for a daemon that
+    // onto every `npm i -g github:google-labs-code/isocan#release`, for a daemon that
     // runs FileStore and never loads a line of it. So they live in a fourth
     // workspace nobody installs, `daemon.ts` reaches it by dynamic import, and
     // both halves of that arrangement are asserted here rather than tolerated
@@ -238,7 +238,7 @@ describe("installable straight from git", () => {
   });
 
   it("hands out an install spec with the branch on it — the bare repo installs nothing", async () => {
-    // `npm i -g github:dglazkov/isocan` (no branch) leaves an EMPTY directory
+    // `npm i -g github:google-labs-code/isocan` (no branch) leaves an EMPTY directory
     // and a dangling `isocan` on the PATH: npm's git installer sees `prepare`
     // (or `workspaces`, or `build`) on main, runs a nested install inside its
     // staging clone, and that install inherits the outer `-g`. Every spec we
@@ -253,7 +253,7 @@ describe("installable straight from git", () => {
     // branchless spec this test exists to prevent and is the one place the
     // doc sweep below could never see.
     const address = await fs.readFile(path.join(repo, "packages/core/src/address.ts"), "utf8");
-    expect(address).toContain('const INSTALL_SPEC = "github:dglazkov/isocan#release"');
+    expect(address).toContain('const INSTALL_SPEC = "github:google-labs-code/isocan#release"');
     const strays: string[] = [];
     for (const file of await sourceFiles(path.join(repo, "packages"))) {
       if (file.endsWith(path.join("core", "src", "address.ts"))) continue; // the definition
@@ -263,7 +263,7 @@ describe("installable straight from git", () => {
       if (file.endsWith(path.join("rc", "src", "skill.ts"))) continue;
       const text = await fs.readFile(file, "utf8");
       for (const [i, line] of text.split("\n").entries()) {
-        if (line.includes("github:dglazkov/isocan")) {
+        if (line.includes("github:google-labs-code/isocan")) {
           strays.push(`${path.relative(repo, file)}:${i + 1}: ${line.trim()}`);
         }
       }
@@ -309,7 +309,7 @@ describe("installable straight from git", () => {
 
     for (const doc of ["README.md", ".agents/skills/isocan-collab/SKILL.md"]) {
       const text = await fs.readFile(path.join(repo, doc), "utf8");
-      const specs = text.match(/github:dglazkov\/isocan[^\s`.,)]*/g) ?? [];
+      const specs = text.match(/github:google-labs-code\/isocan[^\s`.,)]*/g) ?? [];
       expect(specs.length, `${doc} should say how to install`).toBeGreaterThan(0);
       for (const spec of specs) {
         expect(spec, `${doc} names a branchless install spec`).toContain("#release");

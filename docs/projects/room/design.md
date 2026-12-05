@@ -1,7 +1,7 @@
 # The room
 
 **13 September 2026.** Design, written from
-[#294](https://github.com/dglazkov/isocan/issues/294) and a read of
+[#294](https://github.com/google-labs-code/isocan/issues/294) and a read of
 `runRcRoom` the same day. The project's status lives in
 [journey.md](journey.md)'s front matter. The journeys are the
 acceptance suite, this doc is the argument, [phases.md](phases.md) the
@@ -20,7 +20,7 @@ Move it into a module that is handed those things, and the laptop's
 [on-demand/design.md](../on-demand/design.md) sketched "isocannery", a
 hosted `isocan rc`, and said the local rc should be built first so the
 remote one is a deployment and not a design.
-[#210](https://github.com/dglazkov/isocan/issues/210) named a parked rc
+[#210](https://github.com/google-labs-code/isocan/issues/210) named a parked rc
 inside a cell as its shape 2 and set it aside because it reopened the
 custody argument. [sheep-harness](../sheep-harness/design.md) built a
 fourth shape, the rc on the laptop and the sheep as the agent's

@@ -29,16 +29,16 @@ import { defaultCloneDir, gitRemote } from "../src/gitrepo.ts";
 
 describe("what a person means by the repo", () => {
   it("expands owner/name to GitHub, because that is how people say it", () => {
-    expect(gitRemote("dglazkov/isocan")).toBe("https://github.com/dglazkov/isocan.git");
+    expect(gitRemote("google-labs-code/isocan")).toBe("https://github.com/google-labs-code/isocan.git");
     expect(gitRemote("acme-labs/widgets.js")).toBe("https://github.com/acme-labs/widgets.js.git");
   });
 
   it("leaves every shape git already understands alone", () => {
     const untouched = [
-      "https://github.com/dglazkov/isocan.git",
+      "https://github.com/google-labs-code/isocan.git",
       "http://example.com/x/y.git",
       "ssh://git@example.com:2222/acme/widgets.git",
-      "git@github.com:dglazkov/isocan.git", // scp-style
+      "git@github.com:google-labs-code/isocan.git", // scp-style
       "git://example.com/acme/widgets.git",
       "file:///srv/git/widgets.git",
       "/srv/git/widgets",
@@ -67,8 +67,8 @@ describe("what a person means by the repo", () => {
 describe("what to call the directory", () => {
   it("agrees with git's own answer", () => {
     for (const [remote, dir] of [
-      ["https://github.com/dglazkov/isocan.git", "isocan"],
-      ["https://github.com/dglazkov/isocan", "isocan"],
+      ["https://github.com/google-labs-code/isocan.git", "isocan"],
+      ["https://github.com/google-labs-code/isocan", "isocan"],
       ["git@github.com:acme/widgets.git", "widgets"],
       ["ssh://git@example.com:2222/acme/widgets.git", "widgets"],
       ["/srv/git/widgets", "widgets"],
@@ -79,8 +79,8 @@ describe("what to call the directory", () => {
   });
 
   it("survives the trailing slash people paste", () => {
-    expect(defaultCloneDir("https://github.com/dglazkov/isocan/")).toBe("isocan");
-    expect(defaultCloneDir("https://github.com/dglazkov/isocan.git/")).toBe("isocan");
+    expect(defaultCloneDir("https://github.com/google-labs-code/isocan/")).toBe("isocan");
+    expect(defaultCloneDir("https://github.com/google-labs-code/isocan.git/")).toBe("isocan");
   });
 
   it("only strips a .git SUFFIX, not the word wherever it appears", () => {

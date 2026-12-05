@@ -23,7 +23,7 @@ design.md.
 **Outcome:** a script under `scripts/` that runs the installed release CLI
 in a container close to #332's (Linux, Node 22, 4 cores, a cold disk, no tsx
 cache) and prints three numbers: install seconds and package count for
-`npm install -g github:dglazkov/isocan#release`, seconds for
+`npm install -g github:google-labs-code/isocan#release`, seconds for
 `isocan --version`, and the count of files that command opens. If a plain
 container does not reproduce seconds-per-command, the script runs under a
 sandboxed runtime (gVisor's `runsc`) and says which it used. The numbers go
