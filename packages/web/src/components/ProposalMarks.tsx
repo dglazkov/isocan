@@ -69,10 +69,18 @@ export default function ProposalMarks({ canvasId, actor }: { canvasId: string; a
     ],
     [nights, proposals, measured, canEdit],
   );
-  // One string per placement, so a zoom re-renders the marks only when a
-  // note changes slot or steps down — the `zoomDecisions` idea, for notes.
-  const key = useUiStore((s) => JSON.stringify(placeCards(asks, boxes, s.viewport.scale).map((p) => [p.id, p.mode, p.slot, p.width])));
-  const places = useMemo(() => new Map((JSON.parse(key) as [string, CardMode, CardSlot, number][]).map(([id, mode, slot, width]) => [id, { mode, slot, width }])), [key]);
+  // Subscribe only to viewport.scale (not the full viewport) so panning never recomputes or serializes placements.
+  const scale = useUiStore((s) => s.viewport.scale);
+  const places = useMemo(
+    () =>
+      new Map(
+        placeCards(asks, boxes, scale).map((p) => [
+          p.id,
+          { mode: p.mode, slot: p.slot, width: p.width },
+        ]),
+      ),
+    [asks, boxes, scale],
+  );
   if (!canvas) return null;
   const place = (id: string): Placed => places.get(id) ?? { mode: "none", slot: "beneath", width: CARD_W };
   return (

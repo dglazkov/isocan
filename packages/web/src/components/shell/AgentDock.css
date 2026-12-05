@@ -22,7 +22,8 @@
 }
 
 .shell-agent-dock[data-side="right"] {
-  right: var(--edge);
+  /* Clear the right-hand 52px CanvasTools rail so AgentDock never overlaps it on <=780px viewports. */
+  right: calc(var(--edge) + 64px);
 }
 
 .shell-agent-dock[data-side="left"] {

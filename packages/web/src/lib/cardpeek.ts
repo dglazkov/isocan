@@ -52,7 +52,18 @@ export interface Peek {
   items: Record<string, Item>;
 }
 
+const MAX_SEEN_PEEKS = 30;
 const seen = new Map<string, Peek>();
+
+function rememberPeek(canvasId: string, peek: Peek): void {
+  if (seen.has(canvasId)) seen.delete(canvasId);
+  seen.set(canvasId, peek);
+  while (seen.size > MAX_SEEN_PEEKS) {
+    const oldest = seen.keys().next().value;
+    if (oldest === undefined) break;
+    seen.delete(oldest);
+  }
+}
 
 /**
  * The peek for one canvas, read the first time `want` turns true and
@@ -84,7 +95,7 @@ export function useCardPeek(canvasId: string | null, want: boolean): Peek | null
           seams: majors(entries).slice(-5).reverse(),
           items: snapshot?.canvas.items ?? {},
         };
-        seen.set(canvasId, found);
+        rememberPeek(canvasId, found);
         if (live) setPeek(found);
       } catch {
         // A canvas whose log will not open simply has no peek. The card still

@@ -254,7 +254,7 @@ describe("chrome inside the zoomed world", () => {
       "utf8",
     );
     expect(viewport, "--scale must be set where the world transform is").toMatch(
-      /"--scale":\s*viewport\.scale/,
+      /"--scale":\s*viewport\.scale|setProperty\("--scale",\s*String\(viewport\.scale\)\)/,
     );
   });
 });

@@ -14,6 +14,7 @@
  * limitations under the License.
  */
 
+import "./share-dialog.css";
 import { useEffect, useState } from "react";
 import type { Actor, AttestOffer, Canvas, Capability, Grant, GrantSubject, GroupView, Space, SpaceLinkResponse, SweepReport } from "@isocan/core";
 import { atLeast, canListGrant, isListedGrant, canvasUrl, capabilityOf, capabilityWord, ownsCanvas, ownsSpace, collectCanvasActors, grantSubjectOf, groupIdOf, groupSubject, isBar, LINK, revokedSentence, roster, faceMark, RUNGS, sameGroupName } from "@isocan/core";

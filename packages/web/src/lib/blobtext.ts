@@ -23,11 +23,22 @@
  */
 import { readBlobText } from "./api.ts";
 
+const MAX_CACHED_TEXT_BLOBS = 300;
 const textCache = new Map<string, string>();
 
 /** Keyed by the pair, not by a URL: the route is `api.ts`'s to spell, and a
  *  cache that takes a URL is a cache that can be handed one from anywhere. */
 const cacheKey = (canvasId: string, blobHash: string) => `${canvasId}/${blobHash}`;
+
+function rememberText(key: string, body: string): void {
+  if (textCache.has(key)) textCache.delete(key);
+  textCache.set(key, body);
+  while (textCache.size > MAX_CACHED_TEXT_BLOBS) {
+    const oldest = textCache.keys().next().value;
+    if (oldest === undefined) break;
+    textCache.delete(oldest);
+  }
+}
 
 /**
  * Only a 2xx is cached — `readBlobText` throws on anything else, which is
@@ -43,9 +54,14 @@ const cacheKey = (canvasId: string, blobHash: string) => `${canvasId}/${blobHash
 export async function fetchBlobText(canvasId: string, blobHash: string): Promise<string> {
   const key = cacheKey(canvasId, blobHash);
   const cached = textCache.get(key);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    // Refresh LRU recency.
+    textCache.delete(key);
+    textCache.set(key, cached);
+    return cached;
+  }
   const body = await readBlobText(canvasId, blobHash);
-  textCache.set(key, body);
+  rememberText(key, body);
   return body;
 }
 

@@ -16,6 +16,7 @@
 
 import { useChatDraft } from "../lib/chatdraft.ts";
 import "./command-chip.css";
+import "./main-thread.css";
 import { modules } from "../modules.ts";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Markdown } from "../lib/markdown.tsx";

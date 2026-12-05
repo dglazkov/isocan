@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { isTyping } from "../src/lib/keys.ts";
+import { KEYBOARD_ISOLATE_ATTR, isKeyboardIsolatedTarget, isTyping } from "../src/lib/keys.ts";
 
 /**
  * The canvas has single-letter shortcuts, so this one predicate is what stands
@@ -45,6 +45,23 @@ describe("is this keystroke going into text", () => {
     expect(isTyping({ tagName: "BUTTON", closest: () => null })).toBe(false);
     expect(isTyping(null)).toBe(false);
     expect(isTyping(undefined)).toBe(false);
+  });
+
+  it("guards combobox, spinbutton, modal dialogs, and keyboard-isolated terminals (OS1 84a6d517)", () => {
+    expect(isTyping({ tagName: "DIV", getAttribute: (n) => (n === "role" ? "combobox" : null) })).toBe(true);
+    expect(isTyping({ tagName: "DIV", getAttribute: (n) => (n === "role" ? "spinbutton" : null) })).toBe(true);
+    expect(
+      isKeyboardIsolatedTarget({
+        tagName: "DIV",
+        closest: (sel) => (sel === `[${KEYBOARD_ISOLATE_ATTR}]` ? {} : null),
+      }),
+    ).toBe(true);
+    expect(
+      isTyping({
+        tagName: "svg",
+        closest: (sel) => (sel.includes('[role="dialog"]') ? {} : null),
+      }),
+    ).toBe(true);
   });
 });
 

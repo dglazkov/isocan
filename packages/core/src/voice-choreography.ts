@@ -523,3 +523,73 @@ export function parseMediaControlCommand(raw: unknown): MediaControlCommand | nu
 
   return cmd;
 }
+
+/* -------------------------------------------------------------------------- */
+/* Dynamic name addressing & throttled silent presence notes (OS1 ADR 0350)    */
+/* -------------------------------------------------------------------------- */
+
+const ADDRESS_STOPWORDS = new Set([
+  "the", "and", "for", "you", "are", "hey", "hi", "can", "bot", "agent", "assistant",
+]);
+
+/** Minimum throttle interval (ms) between silent Live presence context notes (OS1 ADR 0350 B11). */
+export const PRESENCE_NOTE_THROTTLE_MS = 2_000;
+
+/**
+ * Linear-time Unicode-aware dynamic name matcher for voice/chat addressing
+ * (OS1 ADR 0350 B10, `bb8e0af1`): requires a `>= 3`-letter non-stopword name
+ * and matches either a leading direct greeting (`"Hey <name>"`, `"<name>,"`)
+ * or any word-boundary mention when `requireLeading` is `false`.
+ */
+export function matchesAgentNameAddress(
+  utterance: string,
+  agentName: string | null | undefined,
+  opts: { requireLeading?: boolean } = {},
+): boolean {
+  const cleanName = (agentName ?? "").trim().replace(/^@+/, "");
+  const lettersOnly = cleanName.replace(/[^\p{L}]/gu, "");
+  if (lettersOnly.length < 3) return false;
+  const lowerName = cleanName.toLowerCase();
+  if (ADDRESS_STOPWORDS.has(lowerName)) return false;
+
+  const text = utterance.trim().toLowerCase();
+  if (!text) return false;
+
+  const escaped = lowerName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (opts.requireLeading) {
+    const leading = new RegExp(`^(?:(?:hey|hi|hello|yo|ok|okay)\\s+)?@?${escaped}(?:$|[\\s,.:;!?])`, "u");
+    return leading.test(text);
+  }
+  const anywhere = new RegExp(`(?:^|[^\\p{L}\\p{N}_])@?${escaped}(?:$|[^\\p{L}\\p{N}_])`, "u");
+  return anywhere.test(text);
+}
+
+/** State snapshot tracked by {@link shouldEmitPresenceContextNote} (OS1 ADR 0350 B11). */
+export interface PresenceNoteTrackerState {
+  readonly lastSignature: string | null;
+  readonly lastSentAt: number;
+}
+
+/**
+ * Gate silent Live `context_update` presence notes so they send at most once
+ * every {@link PRESENCE_NOTE_THROTTLE_MS} (`2 s`) and only on discrete state
+ * changes, keeping presence out of `systemInstruction` (OS1 ADR 0350 B11).
+ */
+export function shouldEmitPresenceContextNote(
+  state: PresenceNoteTrackerState,
+  signature: string,
+  now: number,
+  throttleMs = PRESENCE_NOTE_THROTTLE_MS,
+): { emit: boolean; next: PresenceNoteTrackerState } {
+  const normalized = signature.trim();
+  if (!normalized || normalized === state.lastSignature) {
+    return { emit: false, next: state };
+  }
+  if (state.lastSentAt > 0 && now - state.lastSentAt < throttleMs) {
+    return { emit: false, next: state };
+  }
+  return {
+    emit: true,
+    next: { lastSignature: normalized, lastSentAt: now },
+  };
+}

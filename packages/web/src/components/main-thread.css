@@ -1,0 +1,153 @@
+/* ---------- MainThreadPanel, MentionField & message context ----------
+   Moved out of styles.css when MainThreadPanel became lazy (`LazyMainThreadPanel.tsx`),
+   so a first visit without the docked Chat downloads neither the JS nor these rules. */
+
+.main-panel {
+  /* `width` is set inline from `uiStore.panelWidth` — this is the floor, and
+     what the panel is before React has said otherwise. */
+}
+.main-close {
+  display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; flex: none;
+  background: none; border: none; border-radius: 999px; color: var(--ink-soft); font-size: 12px; line-height: 1;
+}
+.main-close:hover { color: var(--ink); background: var(--glass-chip-hover); }
+.main-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; display: flex; }
+.main-msgs {
+  margin-top: auto; min-height: min-content; width: 100%;
+  padding: 12px 14px 6px; display: flex; flex-direction: column;
+}
+.main-empty { color: var(--ink-muted); padding-bottom: 6px; }
+.main-panel form {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; flex: none; padding: 10px 12px;
+  border-top: 1px solid var(--line-soft);
+}
+.main-panel form .mention-input { border-color: transparent; outline: none; }
+.main-panel form .btn.primary { border-radius: 999px; }
+
+/* #item reference as a card */
+.mt-card {
+  display: flex; align-items: center; gap: 9px; width: 100%;
+  margin-top: 6px; padding: 8px 10px; text-align: left;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+button.mt-card:hover { border-color: var(--accent); }
+.mt-card.gone { color: var(--ink-muted); box-shadow: none; border-style: dashed; }
+.mt-card .item-thumb {
+  flex: none; border-radius: 6px; border: 1px solid var(--line-soft); background: var(--card);
+}
+.mt-glyph {
+  width: 28px; height: 28px; border-radius: 6px; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--accent-wash);
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, var(--card));
+  color: var(--accent); font-size: 13px;
+}
+.mt-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.mt-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mt-meta { font-size: 10.5px; color: var(--ink-muted); }
+.mt-go { color: var(--ink-soft); flex: none; }
+
+/* MentionField composer & menu */
+.mention-field { position: relative; flex: 1 1 auto; min-width: 0; }
+.mention-field .mention-input,
+.mention-field .mention-backdrop {
+  display: block; width: 100%; margin: 0; padding: 5px 8px;
+  border: 1px solid transparent; border-radius: 5px;
+  font: inherit; line-height: 1.45; white-space: pre; overflow-wrap: normal;
+}
+.mention-field.multiline .mention-input,
+.mention-field.multiline .mention-backdrop {
+  white-space: pre-wrap; overflow-wrap: break-word;
+}
+.mention-field .mention-input {
+  position: relative; background: transparent; border-color: var(--chip-line);
+  overflow: auto; resize: none;
+}
+.mention-field.multiline .mention-input { min-height: 54px; resize: vertical; }
+.mention-field.grow .mention-input,
+.mention-field.grow .mention-backdrop {
+  white-space: pre-wrap; overflow-wrap: break-word;
+}
+.mention-field.grow .mention-input {
+  min-height: 0; resize: none; max-height: 40vh; overflow-y: auto;
+}
+.mention-field .mention-backdrop {
+  position: absolute; inset: 0; overflow: hidden; pointer-events: none;
+  color: transparent; user-select: none;
+}
+.mention-field .mention,
+.mention-field .item-ref { color: transparent; font-weight: inherit; text-decoration: none; }
+
+.mention-menu {
+  position: fixed; z-index: var(--z-popover); padding: 4px; min-width: 168px; max-width: 260px;
+  max-height: 196px; overflow-y: auto;
+  display: flex; flex-direction: column;
+  background: var(--glass);
+  -webkit-backdrop-filter: var(--glass-filter);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-border); border-radius: 6px;
+  box-shadow: var(--shadow-glass);
+}
+.mention-menu button {
+  display: flex; align-items: center; gap: 7px;
+  background: none; border: none; border-radius: 4px;
+  padding: 5px 7px; font-size: 12px; color: var(--ink); text-align: left;
+}
+.mention-menu button.active { background: var(--glass-chip-hover); }
+.mention-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.mention-dot.item-dot { border-radius: 2px; background: var(--accent); }
+.mention-name { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mention-live { font-size: 9.5px; letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-muted); }
+.mention-dot.command-dot {
+  width: auto; height: auto; border-radius: 0;
+  color: var(--accent); font-weight: 700; font-size: 12px; line-height: 1;
+}
+.mention-menu:has(.command-dot) { min-width: 232px; max-width: 340px; }
+.mention-name .mention-usage { font-style: normal; font-weight: 400; color: var(--ink-soft); }
+
+.hover-card.command-card {
+  position: fixed; width: 248px; padding: 9px 11px;
+  display: flex; flex-direction: column; gap: 5px;
+  pointer-events: none;
+}
+.command-card b { font-size: 12px; font-weight: 700; color: var(--accent); }
+.command-card b em { font-style: normal; font-weight: 400; color: var(--ink-soft); }
+.command-card span { font-size: 12px; line-height: 1.45; color: var(--ink); }
+.command-card i {
+  font-style: normal; font-size: 10.5px; color: var(--ink-muted);
+  border-top: 1px solid var(--line-soft); padding-top: 5px;
+  overflow-wrap: anywhere;
+}
+
+.message-context { flex-basis: 100%; min-width: 0; }
+.message-context-note { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 0; font-size: 12px; color: var(--ink-muted); }
+.message-context-note input { margin: 0; }
+.message-context-action { padding: 0; border: 0; background: none; font: inherit; color: var(--accent-text); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.message-context-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+
+.onit.waiting { background: transparent; padding: 6px 9px; color: var(--ink-muted); }
+.onit.waiting.overdue { color: var(--ink); }
+.onit.waiting.overdue .onit-dot { background: var(--warn); }
+.onit-row { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.onit-row b { font-weight: 600; }
+.onit-row span { color: var(--ink-soft); min-width: 0; }
+.onit-row i { font-style: normal; font-size: 10.5px; color: var(--ink-muted); }
+.onit-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: none; align-self: center;
+  animation: onit-pulse 1.4s ease-in-out infinite;
+}
+.onit-dot.idle { background: var(--ink-soft); animation: none; }
+@keyframes onit-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.78); }
+}
+@media (prefers-reduced-motion: reduce) { .onit-dot { animation: none; } }
+.onit-cancel {
+  margin-left: auto; flex: none; padding: 2px 8px;
+  border: 1px solid var(--chip-line); border-radius: 999px;
+  background: var(--card); color: var(--ink-muted);
+  font: inherit; font-size: 10.5px; cursor: pointer;
+}
+.onit-cancel:hover { border-color: var(--danger); color: var(--danger); }
+.main-design-ask { margin: 4px 12px; padding: 5px 0; border: 0; background: transparent; color: var(--ink-muted); font: inherit; font-size: 11px; text-align: left; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }

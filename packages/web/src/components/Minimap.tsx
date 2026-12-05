@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { itemKind, kindFamily, spotlit } from "@isocan/core";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { ItemPeek } from "./ItemThumb.tsx";
@@ -42,56 +42,14 @@ const PAD = 8;
  * the handle there opens it for the visit without writing anything.
  */
 export function Minimap() {
-  const colors = useActorColors();
-  /** Whether a pointer is on the map — see the `lit` note on the svg. */
-  const [lit, setLit] = useState(false);
-  const canvasId = useCanvasStore((s) => s.canvasId);
-  /**
-   * Which node the pointer is on, and where to hang its card.
-   *
-   * `ItemPeek`'s own note says it is "the same card the edge radar opens off a
-   * beacon and the files panel opens off a row — one question ('what is this?')
-   * deserves one answer, in one voice, wherever it is asked." The map was the
-   * one surface asking the question and not answering it: a grid of grey
-   * rectangles that gives no way to tell which is the checkout screen.
-   */
-  const [peek, setPeek] = useState<{ itemId: string; x: number; top: number } | null>(null);
+  const hasCanvas = useCanvasStore((s) => s.canvas !== null);
   const open = useUiStore((s) => s.minimapOpen);
   const panelWidth = useUiStore((s) => s.panelWidth);
-  /**
-   * **The first position is not a move, so it is not animated.**
-   *
-   * `left` eases over 0.22s, which is right for opening and closing a rail
-   * and wrong for arriving. Whatever settles the rail's state on load — a
-   * remembered choice, or the canvas turning up and deciding — the map's
-   * first `left` is where it BELONGS, and easing to it draws a 340px slide
-   * across the screen that reads as a bug because it is one.
-   *
-   * A tick's delay rather than a mount flag: the class has to land in a later
-   * paint than the position it is allowed to animate from, or the browser has
-   * nothing to hold still.
-   *
-   * `setTimeout`, NOT `requestAnimationFrame`, and that is the phase-2 lesson
-   * applied rather than relearned: rAF does not fire in a hidden tab, so a
-   * canvas opened in a background tab would never become `.placed` and would
-   * keep its transition disabled until somebody looked at it. A timer fires
-   * either way, and being a frame late costs nothing here.
-   */
   const [placed, setPlaced] = useState(false);
   useEffect(() => {
     const timer = setTimeout(() => setPlaced(true), 0);
     return () => clearTimeout(timer);
   }, []);
-  /**
-   * **Below 460px the width folds the map, and tells the store so — not
-   * storage** (#182). A phone's 375px has no room for the map beside the zoom
-   * row, and the mobile note asked for a fold rather than a stack. The fold is
-   * `minimapFold.narrow`, a measurement: `setMinimapNarrow` never writes
-   * `isocan.minimap`, so a narrow window cannot decide what a wide one shows.
-   * A media query rather than a resize listener because the query IS the
-   * breakpoint, fires only when it is crossed, and is the same text the
-   * sheet's own rule reads (`NARROW_MINIMAP_QUERY`).
-   */
   useEffect(() => {
     if (typeof window.matchMedia !== "function") return;
     const narrow = window.matchMedia(NARROW_MINIMAP_QUERY);
@@ -100,20 +58,40 @@ export function Minimap() {
     narrow.addEventListener("change", sync);
     return () => narrow.removeEventListener("change", sync);
   }, []);
+  const panelOpen = useUiStore(railIsOpen);
+  if (!hasCanvas) return null;
+
+  return (
+    <div
+      className={`minimap-dock${open ? "" : " folded"}${placed ? " placed" : ""}`}
+      style={{ left: (panelOpen ? railSpan(panelWidth) : 0) + RAIL_INSET }}
+    >
+      <button
+        className="minimap-handle"
+        title="Show the minimap"
+        aria-label="Show the minimap"
+        aria-expanded={open}
+        onClick={() => useUiStore.getState().setMinimapOpen(true)}
+      >
+        <MinimapGlyph />
+      </button>
+      {open ? <MinimapPanel /> : null}
+    </div>
+  );
+}
+
+/** Mounted only when the minimap is unfolded so folded state pays zero pan/zoom/presence renders. */
+function MinimapPanel() {
+  const colors = useActorColors();
+  const [lit, setLit] = useState(false);
+  const canvasId = useCanvasStore((s) => s.canvasId);
+  const [peek, setPeek] = useState<{ itemId: string; x: number; top: number } | null>(null);
   const canvas = useCanvasStore((s) => s.canvas);
   const sessions = useCanvasStore((s) => s.sessions);
   const viewport = useUiStore((s) => s.viewport);
   const followSessionId = useUiStore((s) => s.followSessionId);
-  // A docked panel takes the corner the map stands in, and a map behind a
-  // panel is a control you cannot see or click. Same answer the edge radar
-  // gives: stand at the wall the panel leaves, not at the window's.
-  /**
-   * `railIsOpen`, not two of the three panels spelled out here. The tray was
-   * added and this went on asking about Chat and Files, so opening Agents
-   * left the map sitting INSIDE it — which is the exact failure the shared
-   * answer exists to stop, arriving one panel later than the answer did.
-   */
-  const panelOpen = useUiStore(railIsOpen);
+  const itemList = useMemo(() => (canvas ? Object.values(canvas.items) : []), [canvas]);
+  const itemBox = useMemo(() => (canvas ? itemsBounds(canvas) : null), [canvas]);
   if (!canvas) return null;
 
   // Everyone with a place to stand — an on-call session has none.
@@ -122,7 +100,6 @@ export function Minimap() {
     return locus ? [{ session, locus }] : [];
   });
 
-  const itemBox = itemsBounds(canvas);
   // Viewport's world-space rectangle.
   const vpTopLeft = screenToWorld(viewport, 0, 0);
   const vpBottomRight = screenToWorld(viewport, window.innerWidth, window.innerHeight);
@@ -172,19 +149,7 @@ export function Minimap() {
   }
 
   return (
-    <div
-      className={`minimap-dock${open ? "" : " folded"}${placed ? " placed" : ""}`}
-      style={{ left: (panelOpen ? railSpan(panelWidth) : 0) + RAIL_INSET }}
-    >
-      <button
-        className="minimap-handle"
-        title="Show the minimap"
-        aria-label="Show the minimap"
-        aria-expanded={open}
-        onClick={() => useUiStore.getState().setMinimapOpen(true)}
-      >
-        <MinimapGlyph />
-      </button>
+    <>
       <div className="minimap-panel">
         <button
           className="minimap-fold"
@@ -195,18 +160,6 @@ export function Minimap() {
           ⌄
         </button>
         <svg
-          /**
-           * **`lit` is the map answering "what is all this?"**
-           *
-           * At rest every node is one quiet colour, because the map's job then
-           * is shape: where the work is and where you are in it. Put a pointer
-           * on it and the same rects take a colour by kind, so the shape gains
-           * a legend without gaining any ink.
-           *
-           * On the SVG rather than each rect: this is a property of looking at
-           * the map, not of hovering a node, and lighting one node at a time
-           * would answer a question nobody asked.
-           */
           className={`minimap${lit ? " lit" : ""}`}
           width={MAP_W}
           height={MAP_H}
@@ -218,7 +171,7 @@ export function Minimap() {
             setPeek(null);
           }}
         >
-          {Object.values(canvas.items).map((item) => (
+          {itemList.map((item) => (
         <rect
           key={item.id}
           className={`minimap-item${peek?.itemId === item.id ? " peeked" : ""}${lit && spotlit(item) ? " spot" : ""}`}
@@ -300,7 +253,7 @@ export function Minimap() {
           }}
         />
       )}
-    </div>
+    </>
   );
 }
 

@@ -40,10 +40,11 @@ vi.hoisted(() => {
   }
 });
 import { buildWelcomeItemAddOp, welcomeItemSpec } from "@isocan/core/welcome";
-import { PromptPill, PROMPT_FOLD_DELAY_MS } from "../src/components/shell/PromptPill.tsx";
-import { AgentDock, AGENT_DOCK_GEOMETRY_KEY } from "../src/components/shell/AgentDock.tsx";
+import { PromptPill, PROMPT_FOLD_DELAY_MS, PROMPT_FOLDED_SIZE } from "../src/components/shell/PromptPill.tsx";
+import { AgentDock, AGENT_DOCK_GEOMETRY_KEY, isAgentDockIdle } from "../src/components/shell/AgentDock.tsx";
 import {
   SettingsShell,
+  rankSettingsSearch,
   registerSettingsSection,
 } from "../src/components/shell/SettingsShell.tsx";
 import {
@@ -119,6 +120,7 @@ describe("PromptPill (OS1 ADR 0214)", () => {
     });
     expect(pill().dataset.folded).toBe("true");
     expect(pill().dataset.size).toBe("pill");
+    expect(PROMPT_FOLDED_SIZE.width).toBe(302);
 
     // Clicking the folded pill expands back to 480px card.
     const expandBtn = host.querySelector<HTMLButtonElement>(".shell-prompt-folded-btn")!;
@@ -245,6 +247,37 @@ describe("AgentDock & usePanelGeometry (OS1 ADR 0256)", () => {
     expect(dock.dataset.customGeometry).toBe("false");
     expect(localStorage.getItem(AGENT_DOCK_GEOMETRY_KEY)).toBeNull();
   });
+
+  it("hides itself when idle by default and renders when forceOpen is true (OS1 ADR 0350 Q2)", async () => {
+    expect(
+      isAgentDockIdle({ rowCount: 0, notificationCount: 0, hasAuthWarning: false, openSection: null }),
+    ).toBe(true);
+
+    await act(async () => {
+      root.render(
+        h(AgentDock, {
+          canvasId: "prj_acme",
+          actor,
+          rows: [],
+          notifications: [],
+        }),
+      );
+    });
+    expect(host.querySelector(".shell-agent-dock")).toBeNull();
+
+    await act(async () => {
+      root.render(
+        h(AgentDock, {
+          canvasId: "prj_acme",
+          actor,
+          rows: [],
+          notifications: [],
+          forceOpen: true,
+        }),
+      );
+    });
+    expect(host.querySelector(".shell-agent-dock")).toBeTruthy();
+  });
 });
 
 describe("SettingsShell", () => {
@@ -298,6 +331,43 @@ describe("SettingsShell", () => {
     } finally {
       unregister();
     }
+  });
+
+  it("filters and auto-navigates via left-rail search, clearing query on Escape before closing (OS1 1d67cfbd)", async () => {
+    expect(
+      rankSettingsSearch("stickers", [
+        { sectionId: "experimental", label: "Stickers", description: "Emoji tray" },
+        { sectionId: "preferences", label: "Minimap" },
+      ])[0]?.sectionId,
+    ).toBe("experimental");
+
+    const onClose = vi.fn();
+    await act(async () => {
+      root.render(h(SettingsShell, { open: true, actor, onClose }));
+    });
+
+    const search = host.querySelector<HTMLInputElement>(".shell-settings-search")!;
+    expect(search).toBeTruthy();
+
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      setter.call(search, "Stickers");
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(host.querySelector('[data-settings-section="experimental"]')).toBeTruthy();
+
+    // First Escape clears search and restores Preferences instead of closing Settings.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(host.querySelector('[data-settings-section="preferences"]')).toBeTruthy();
+
+    // Second Escape closes Settings.
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

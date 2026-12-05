@@ -30,9 +30,9 @@ function withAim(then: (aim: typeof import("../lib/aim.ts")) => void): void {
   aimLoading = true;
   void import("../lib/aim.ts").then((loaded) => { aimModule = loaded; aimPending?.(loaded); aimPending = null; }, () => { aimLoading = false; });
 }
-import { Suspense, forwardRef, lazy, useEffect, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes } from "react";
+import { Suspense, forwardRef, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes } from "react";
 import { useNavigate } from "react-router-dom";
-import type { Actor } from "@isocan/core";
+import type { Actor, CanvasContents } from "@isocan/core";
 import { groundIsPlace, hasGround, isArea, parseUriList, reachHeld } from "@isocan/core";
 import { actorColor } from "../lib/colors.ts";
 import { publishCursor, setNotice, useCanvasStore } from "../stores/canvasStore.ts";
@@ -125,8 +125,23 @@ import { ModuleUnderlays } from "./ModuleUnderlays.tsx";
  * sheet and their keys arrive only where it finds one.
  */
 const ProposalMarks = lazy(() => import("./ProposalMarks.tsx"));
+const hasProposalsCache = new WeakMap<CanvasContents, boolean>();
+function canvasHasProposals(canvas: CanvasContents | null | undefined): boolean {
+  if (!canvas) return false;
+  const cached = hasProposalsCache.get(canvas);
+  if (cached !== undefined) return cached;
+  let found = false;
+  for (const item of Object.values(canvas.items)) {
+    if (item.properties?.proposal || item.properties?.handoff) {
+      found = true;
+      break;
+    }
+  }
+  hasProposalsCache.set(canvas, found);
+  return found;
+}
 function ProposalsWhenAny({ canvasId, actor }: { canvasId: string; actor: Actor }) {
-  const any = useCanvasStore((s) => Object.values((s.past?.canvas ?? s.canvas)?.items ?? {}).some((i) => i.properties?.proposal || i.properties?.handoff));
+  const any = useCanvasStore((s) => canvasHasProposals(s.past?.canvas ?? s.canvas));
   return any ? <Suspense fallback={null}><ProposalMarks canvasId={canvasId} actor={actor} /></Suspense> : null;
 }
 import { CursorLayer } from "./CursorLayer.tsx";
@@ -1065,8 +1080,16 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
         zoomPrevTool.current = null;
       }
     }
+    function onCancel(ev: PointerEvent) {
+      el.releasePointerCapture(ev.pointerId);
+      el.removeEventListener("pointermove", onMove);
+      el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onCancel);
+      useUiStore.getState().setMarquee(null);
+    }
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onCancel);
   }
 
   /** Figma-style rubber-band: live intersection hit-test; shift adds to the
@@ -1114,6 +1137,7 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
       el.releasePointerCapture(ev.pointerId);
       el.removeEventListener("pointermove", onMove);
       el.removeEventListener("pointerup", onUp);
+      el.removeEventListener("pointercancel", onUp);
       const state = useUiStore.getState();
       state.setMarquee(null);
       // Plain background click: clear selection / close things. Shared with
@@ -1123,6 +1147,7 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
     }
     el.addEventListener("pointermove", onMove);
     el.addEventListener("pointerup", onUp);
+    el.addEventListener("pointercancel", onUp);
   }
 
   async function onDrop(e: React.DragEvent) {
@@ -1381,25 +1406,59 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
  * follow the camera (cursors, comments, guides, the radar) subscribe to it
  * themselves, as they already did.
  */
-const Follows = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement> & { paint: (viewport: Viewport) => CSSProperties; "data-current-node"?: string | undefined }>(function Follows({ paint, ...rest }, ref) {
-  const viewport = useUiStore((s) => s.viewport);
-  return <div ref={ref} {...rest} style={paint(viewport)} />;
+/**
+ * **What follows the camera, and nothing else** (cleanup RP-9, 27 Sep 2026;
+ * upgraded to imperative DOM style sync on 5 Dec 2026).
+ *
+ * Subscribes directly to `useUiStore` in `useLayoutEffect` and mutates the
+ * DOM node's `transform` / `backgroundPosition` without triggering React
+ * re-renders on every pan/zoom frame, and only writes `--scale` /
+ * `backgroundSize` when `viewport.scale` actually changes (never during pan).
+ */
+type ViewportPainter = (el: HTMLDivElement, viewport: Viewport, prevScale: number | null) => void;
+
+const Follows = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement> & { paint: ViewportPainter; "data-current-node"?: string | undefined }>(function Follows({ paint, ...rest }, ref) {
+  const localRef = useRef<HTMLDivElement | null>(null);
+  const setRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      localRef.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
+  useLayoutEffect(() => {
+    const el = localRef.current;
+    if (!el) return;
+    let prevScale: number | null = null;
+    const apply = (vp: Viewport) => {
+      paint(el, vp, prevScale);
+      prevScale = vp.scale;
+    };
+    apply(useUiStore.getState().viewport);
+    return useUiStore.subscribe((s, prev) => {
+      if (s.viewport === prev.viewport) return;
+      apply(s.viewport);
+    });
+  }, [paint]);
+  return <div ref={setRef} {...rest} />;
 });
 
-const grid = (viewport: Viewport): CSSProperties => ({
-  backgroundSize: `${22 * viewport.scale}px ${22 * viewport.scale}px`,
-  backgroundPosition: `${viewport.tx}px ${viewport.ty}px`,
-});
+const grid: ViewportPainter = (el, viewport, prevScale) => {
+  el.style.backgroundPosition = `${viewport.tx}px ${viewport.ty}px`;
+  if (prevScale !== viewport.scale) {
+    el.style.backgroundSize = `${22 * viewport.scale}px ${22 * viewport.scale}px`;
+  }
+};
 
-const world = (viewport: Viewport) =>
-  ({
-    transform: `translate(${viewport.tx}px, ${viewport.ty}px) scale(${viewport.scale})`,
-    // World-space chrome divides by this so a 2px outline is 2px on
-    // SCREEN at any zoom, the way the counter-scaled titlebar already
-    // is. Everything inside .world is measured in world units, so a
-    // literal `2px` here is 2 world px — 0.3 of a screen pixel at 16%.
-    "--scale": viewport.scale,
-  }) as CSSProperties;
+const world: ViewportPainter = (el, viewport, prevScale) => {
+  el.style.transform = `translate(${viewport.tx}px, ${viewport.ty}px) scale(${viewport.scale})`;
+  if (prevScale !== viewport.scale) {
+    // World-space chrome divides by this so a 2px outline is 2px on SCREEN at
+    // any zoom. Only written on zoom so panning never invalidates CSS var inheritance.
+    el.style.setProperty("--scale", String(viewport.scale));
+  }
+};
 
 /**
  * Alignment guides: while an item is in your hand, a line for every edge or
@@ -1410,8 +1469,9 @@ const world = (viewport: Viewport) =>
 function GuideLines() {
   const guides = useUiStore((s) => s.guides);
   const spacing = useUiStore((s) => s.spacing);
-  const viewport = useUiStore((s) => s.viewport);
-  if (guides.length === 0 && spacing.length === 0) return null;
+  const active = guides.length > 0 || spacing.length > 0;
+  const viewport = useUiStore((s) => (active ? s.viewport : null));
+  if (!active || !viewport) return null;
   return (
     <>
       {spacing.flatMap((measure) =>
@@ -1462,8 +1522,8 @@ function GuideLines() {
 
 function MarqueeRect() {
   const marquee = useUiStore((s) => s.marquee);
-  const viewport = useUiStore((s) => s.viewport);
-  if (!marquee) return null;
+  const viewport = useUiStore((s) => (s.marquee ? s.viewport : null));
+  if (!marquee || !viewport) return null;
   const a = worldToScreen(viewport, marquee.x1, marquee.y1);
   const b = worldToScreen(viewport, marquee.x2, marquee.y2);
   return (

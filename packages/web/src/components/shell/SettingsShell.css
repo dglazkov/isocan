@@ -44,6 +44,28 @@
   color: var(--ink);
 }
 
+.shell-settings-search {
+  width: 100%;
+  box-sizing: border-box;
+  margin-bottom: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--glass-border);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.shell-settings-search::placeholder {
+  color: var(--ink-soft);
+}
+
+.shell-settings-search-empty {
+  margin: 4px 8px;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
 .shell-settings-nav-btn {
   display: flex;
   align-items: center;

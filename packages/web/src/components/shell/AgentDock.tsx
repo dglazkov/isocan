@@ -63,6 +63,25 @@ export interface AgentDockProps {
   gcertStatus?: GcertStatusInput;
   /** Callback triggered by "Check connection" inside the recovery popover. */
   onCheckConnection?: () => void;
+  /** Hide the dock completely when idle (no agents, no notifications, no auth warning, no open section; OS1 ADR 0350 Q2). Defaults to `true`. */
+  hideWhenIdle?: boolean;
+  /** Force the dock visible even when idle (e.g. opened via toggle shortcut). */
+  forceOpen?: boolean;
+}
+
+/** Pure idle predicate for `AgentDock` (OS1 ADR 0350 Q2). */
+export function isAgentDockIdle(input: {
+  rowCount: number;
+  notificationCount: number;
+  hasAuthWarning: boolean;
+  openSection: AgentDockSection;
+}): boolean {
+  return (
+    input.rowCount === 0 &&
+    input.notificationCount === 0 &&
+    !input.hasAuthWarning &&
+    input.openSection === null
+  );
 }
 
 /**
@@ -71,7 +90,43 @@ export interface AgentDockProps {
  * docking opposite a side-docked prompt bar with pointer-captured geometry
  * persistence (OS1 ADR 0256).
  */
-export function AgentDock({
+export function AgentDock(props: AgentDockProps) {
+  const {
+    actor,
+    initialSection = null,
+    rows: rowsOverride,
+    notifications = [],
+    gcertStatus,
+    hideWhenIdle = true,
+    forceOpen = false,
+  } = props;
+  const authHealth = useMemo(
+    () => (gcertStatus ? describeGcertStatus(gcertStatus) : null),
+    [gcertStatus],
+  );
+  const hasAuthWarning = Boolean(authHealth && authHealth.level !== "ok");
+  const hasOtherSessions = useCanvasStore((s) =>
+    rowsOverride ? false : s.sessions.some((x) => x.actor.id !== actor.id),
+  );
+  const hasRows = rowsOverride ? rowsOverride.length > 0 : hasOtherSessions;
+
+  if (
+    hideWhenIdle &&
+    !forceOpen &&
+    isAgentDockIdle({
+      rowCount: hasRows ? 1 : 0,
+      notificationCount: notifications.length,
+      hasAuthWarning,
+      openSection: initialSection,
+    })
+  ) {
+    return null;
+  }
+
+  return <AgentDockBody {...props} authHealth={authHealth} />;
+}
+
+function AgentDockBody({
   actor,
   orientationTitle,
   initialSection = null,
@@ -80,19 +135,17 @@ export function AgentDock({
   notifications = [],
   onSelectNotification,
   onSelectAgent,
-  gcertStatus,
+  authHealth,
   onCheckConnection,
-}: AgentDockProps) {
+  hideWhenIdle = true,
+  forceOpen = false,
+}: AgentDockProps & { authHealth: ReturnType<typeof describeGcertStatus> | null }) {
   const [storedPromptDock] = usePromptDockPreference();
   const promptDock = promptDockOverride ?? storedPromptDock;
   const dockSide = agentDockSideFor(promptDock);
 
   const [openSection, setOpenSection] = useState<AgentDockSection>(initialSection);
   const [authRecoveryOpen, setAuthRecoveryOpen] = useState(false);
-  const authHealth = useMemo(
-    () => (gcertStatus ? describeGcertStatus(gcertStatus) : null),
-    [gcertStatus],
-  );
   const record = useCanvasStore((s) => s.record);
   const canvas = useCanvasStore((s) => s.canvas);
   const sessions = useCanvasStore((s) => s.sessions);
@@ -100,7 +153,7 @@ export function AgentDock({
   const rows = useMemo<readonly AgentDockRow[]>(() => {
     if (rowsOverride) return rowsOverride;
     return roster(sessions, canvas, Date.now()).filter(
-      (row) => !(row.state === "away" && row.actorId === actor.id),
+      (row) => row.actorId !== actor.id,
     );
   }, [rowsOverride, sessions, canvas, actor.id]);
 
@@ -116,6 +169,20 @@ export function AgentDock({
   const title = orientationTitle ?? record?.title ?? "Canvas";
   const workingCount = rows.filter((r) => r.state === "working").length;
   const unreadCount = notifications.filter((n) => n.unread !== false).length;
+  const hasAuthWarning = Boolean(authHealth && authHealth.level !== "ok");
+
+  if (
+    hideWhenIdle &&
+    !forceOpen &&
+    isAgentDockIdle({
+      rowCount: rows.length,
+      notificationCount: notifications.length,
+      hasAuthWarning,
+      openSection,
+    })
+  ) {
+    return null;
+  }
 
   function toggleSection(section: Exclude<AgentDockSection, null>): void {
     setOpenSection((prev) => (prev === section ? null : section));

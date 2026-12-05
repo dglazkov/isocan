@@ -284,10 +284,8 @@ function ItemViewInner({
    */
   const arrived = useRef(Date.now() - Date.parse(item.createdAt) < ARRIVAL_MS && item.createdBy.id !== actor.id);
   // A remote session holding this item shows as an outline in their color.
-  const remoteHolder = useCanvasStore((s) => {
-    const holder = s.sessions.find((session) => session.selection.includes(item.id));
-    return holder ? holder.actor.id : null;
-  });
+  // O(1) WeakMap index per sessions array so 250 items don't linear-scan on every 30Hz cursor move.
+  const remoteHolder = useCanvasStore((s) => selectionHolderByItem(s.sessions).get(item.id) ?? null);
   const worker = useWorkingSession(item.id);
   const seenVersion = useRef(item.currentVersionId);
   const [contentChanged, setContentChanged] = useState(false);
@@ -1712,20 +1710,48 @@ function NameInput({ title, onDone }: { title: string; onDone: (next: string) =>
 
 const WORK_LINGER_MS = 2500;
 
+const selectionHolderCache = new WeakMap<readonly PresenceSession[], Map<string, string>>();
+function selectionHolderByItem(sessions: readonly PresenceSession[]): Map<string, string> {
+  let map = selectionHolderCache.get(sessions);
+  if (map) return map;
+  map = new Map();
+  for (const session of sessions) {
+    for (const id of session.selection) {
+      if (!map.has(id)) map.set(id, session.actor.id);
+    }
+  }
+  selectionHolderCache.set(sessions, map);
+  return map;
+}
+
+const workingSessionCache = new WeakMap<readonly PresenceSession[], Map<string, PresenceSession>>();
+function workingSessionByItem(sessions: readonly PresenceSession[]): Map<string, PresenceSession> {
+  let map = workingSessionCache.get(sessions);
+  if (map) return map;
+  map = new Map();
+  for (const candidate of sessions) {
+    if (
+      candidate.activity?.kind === "working" &&
+      "itemId" in candidate.activity &&
+      typeof candidate.activity.itemId === "string" &&
+      !map.has(candidate.activity.itemId)
+    ) {
+      map.set(candidate.activity.itemId, candidate);
+    }
+  }
+  workingSessionCache.set(sessions, map);
+  return map;
+}
+
 // The session working on this item, held through a short linger after the
 // flag clears: the daemon drops `activity` the moment an op lands, so a long
 // task would otherwise strobe work → op → work between edits.
 function useWorkingSession(
   itemId: string,
 ): { actorId: string; name: string; status: string | null } | null {
-  // Serialized to a scalar so remote cursor moves don't re-render every item.
+  // O(1) indexed lookup + scalar serialization so remote cursor moves don't scan or re-render every item.
   const live = useCanvasStore((s) => {
-    const session = s.sessions.find(
-      (candidate) =>
-        candidate.activity?.kind === "working" &&
-        "itemId" in candidate.activity &&
-        candidate.activity.itemId === itemId,
-    );
+    const session = workingSessionByItem(s.sessions).get(itemId);
     if (!session) return null;
     // `label` is a display OVERRIDE and it is usually absent — a session only
     // has one when somebody passed `--label`. Interpolating it straight into

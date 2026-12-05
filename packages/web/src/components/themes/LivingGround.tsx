@@ -153,18 +153,29 @@ export function LivingGround({
         }),
       );
 
+      let cachedRect = canvas.getBoundingClientRect();
+      const refreshRect = () => {
+        cachedRect = canvas.getBoundingClientRect();
+      };
       const resize = new ResizeObserver(() => {
+        refreshRect();
         h.resize();
         items();
       });
       resize.observe(canvas);
-      off.push(() => resize.disconnect());
+      window.addEventListener("resize", refreshRect, { passive: true });
+      window.addEventListener("scroll", refreshRect, { passive: true, capture: true });
+      off.push(() => {
+        resize.disconnect();
+        window.removeEventListener("resize", refreshRect);
+        window.removeEventListener("scroll", refreshRect, true);
+      });
 
       let lastX = NaN;
       let lastY = NaN;
       let held = false;
       const move = (e: PointerEvent) => {
-        const r = canvas.getBoundingClientRect();
+        const r = cachedRect;
         const sx = e.clientX - r.left;
         const sy = e.clientY - r.top;
         if (sx < 0 || sy < 0 || sx > r.width || sy > r.height) {

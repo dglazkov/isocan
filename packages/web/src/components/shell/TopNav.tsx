@@ -116,7 +116,9 @@ export function TopNav({
   const activeCanvasId = canvasMatch?.params.canvasId ?? null;
   const record = useCanvasStore((s) => s.record);
   const queueLen = useCanvasStore((s) => s.queue.length);
-  const sessions = useCanvasStore((s) => s.sessions);
+  const activeWorking = useCanvasStore((s) =>
+    s.sessions.some((session) => Boolean(session.status) || (session.actor.id !== actor.id && Boolean(session.label))),
+  );
   const capability = useCanvasStore((s) => s.capability);
 
   const inbox = useInboxStore((s) => (s.actorId === actor.id ? s.data : null));
@@ -176,11 +178,6 @@ export function TopNav({
     if (!inbox) return new Set<string>();
     return new Set(newSince(inbox.entries, inbox.marks).map((entry) => entry.canvasId));
   }, [inbox]);
-
-  const activeWorking = useMemo(
-    () => sessions.some((session) => Boolean(session.status) || session.actor.id !== actor.id && Boolean(session.label)),
-    [sessions, actor.id],
-  );
 
   useEffect(() => {
     setTabsState((prev) => {
