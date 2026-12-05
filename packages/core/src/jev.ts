@@ -1196,3 +1196,94 @@ export function homeTextOrStub(home: TextGenerator, stub: TextGenerator, onFallb
     },
   };
 }
+
+// ---------- swap-debiased pairwise gate & demeaned tag effects (Stitch openstitch-gym)
+
+/** Craft dimensions for relative pairwise design gating (Stitch `openstitch-gym/src/jevGate.ts`). */
+export type PairwiseGateDimension = "typography" | "color" | "distinctive" | "hierarchy";
+
+export const PAIRWISE_GATE_DIMENSIONS: readonly PairwiseGateDimension[] = [
+  "typography",
+  "color",
+  "distinctive",
+  "hierarchy",
+];
+
+/** Short, non-prescriptive fixes: the judge decides whether a fix is needed, never rewrites the design. */
+export const PAIRWISE_GATE_FIXES: Readonly<Record<PairwiseGateDimension, string>> = {
+  typography:
+    "Typography: commit to a deliberate pairing that fits the product domain, set a real scale (display >= 2.5x body, tight headline leading), and use tabular numerals for data.",
+  color:
+    "Color: anchor the palette in the subject with a committed primary, 2-3 distinct surface elevation tints, and semantic hues; avoid default blue/purple or unprompted cream+sage.",
+  distinctive:
+    "Direction: commit to one recognisable visual direction and express it consistently through type, color, surface/radius treatment, and density.",
+  hierarchy:
+    "Hierarchy: establish one focal element per screen, group secondary controls, tighten spacing rhythm, and keep badges to 1-2 words so they never compete with content.",
+};
+
+/** Swap-debias a pairwise comparison (`Stitch openstitch-gym/src/gevJudge.ts`). */
+export function swapDebiasPair(
+  probWhenFirst: number,
+  probWhenSecond: number,
+): { prob: number; positionBias: number } {
+  const p1 = Math.max(0, Math.min(1, Number.isFinite(probWhenFirst) ? probWhenFirst : 0.5));
+  const p2 = Math.max(0, Math.min(1, Number.isFinite(probWhenSecond) ? probWhenSecond : 0.5));
+  return { prob: 0.5 * (p1 + p2), positionBias: p1 - p2 };
+}
+
+/** Turn swap-debiased dimension probabilities into a bounded, non-prescriptive gate decision. */
+export function decidePairwiseGate(
+  scores: Readonly<Record<PairwiseGateDimension, number>>,
+  opts: { threshold?: number; maxFixes?: number } = {},
+): { threshold: number; flagged: PairwiseGateDimension[]; fixes: string[] } {
+  const threshold = opts.threshold ?? 0.5;
+  const maxFixes = opts.maxFixes ?? 3;
+  const flagged = [...PAIRWISE_GATE_DIMENSIONS]
+    .filter((d) => scores[d] < threshold)
+    .sort((a, b) => scores[a] - scores[b]);
+  return {
+    threshold,
+    flagged,
+    fixes: flagged.slice(0, maxFixes).map((d) => PAIRWISE_GATE_FIXES[d]),
+  };
+}
+
+export interface TagEffectObservation {
+  readonly scenarioId: string;
+  readonly prob: number;
+  readonly tags: readonly string[];
+}
+
+export interface DemeanedTagEffect {
+  readonly tag: string;
+  readonly count: number;
+  readonly deltaDemeanedProb: number;
+}
+
+/** Demeaned tag-effect regression (Stitch `openstitch-gym/src/traceCritic.ts`). */
+export function computeDemeanedTagEffects(
+  observations: readonly TagEffectObservation[],
+): DemeanedTagEffect[] {
+  if (observations.length === 0) return [];
+  const byScenario = new Map<string, { sum: number; count: number }>();
+  for (const obs of observations) {
+    const cur = byScenario.get(obs.scenarioId) ?? { sum: 0, count: 0 };
+    cur.sum += obs.prob;
+    cur.count += 1;
+    byScenario.set(obs.scenarioId, cur);
+  }
+  const byTag = new Map<string, { sum: number; count: number }>();
+  for (const obs of observations) {
+    const sc = byScenario.get(obs.scenarioId)!;
+    const demeaned = obs.prob - sc.sum / sc.count;
+    for (const tag of new Set(obs.tags)) {
+      const cur = byTag.get(tag) ?? { sum: 0, count: 0 };
+      cur.sum += demeaned;
+      cur.count += 1;
+      byTag.set(tag, cur);
+    }
+  }
+  return [...byTag.entries()]
+    .map(([tag, { sum, count }]) => ({ tag, count, deltaDemeanedProb: sum / count }))
+    .sort((a, b) => a.deltaDemeanedProb - b.deltaDemeanedProb || a.tag.localeCompare(b.tag));
+}

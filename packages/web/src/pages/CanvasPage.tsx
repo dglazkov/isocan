@@ -919,7 +919,7 @@ function CanvasSurface({
         const [dx, dy] = NUDGES[e.key]!;
         const step = e.shiftKey ? NUDGE_BIG : 1;
         nudge(dx * step, dy * step);
-      } else if (e.key === "Delete" || e.key === "Backspace") {
+      } else if ((e.key === "Delete" || e.key === "Backspace") && !e.repeat) {
         const ids = ui.selectedItemIds;
         if (ids.length > 0) {
           e.preventDefault();

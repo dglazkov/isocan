@@ -31,6 +31,7 @@ import { InspectorPane } from "./inspector-pane.tsx";
 import ReactMarkdown from "react-markdown";
 import type { CanvasContents, Item, WorkspaceFacts } from "@isocan/core";
 import { newId } from "@isocan/core";
+import { sanitizeMarkdownUrl } from "@isocan/core/careful";
 import {
   AXES,
   AXIS_LABELS,
@@ -1211,7 +1212,7 @@ function Overview({
               )}
             </section>
             {project.brief ? (
-              <ReactMarkdown>{project.brief}</ReactMarkdown>
+              <ReactMarkdown urlTransform={sanitizeMarkdownUrl}>{project.brief}</ReactMarkdown>
             ) : (
               <p className="anatomy-muted">
                 Add a narrative overview to explain how the project's concepts

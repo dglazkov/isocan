@@ -148,3 +148,77 @@ export function computeResponsiveInterfaceViewport(
   const innerWidth = Math.min(maxW, Math.max(minW, target));
   return { innerWidth, cssScale: safeCardW / innerWidth };
 }
+
+// ---------- Canonical Focus Mode viewport framing (Stitch focusViewport + focusLayout)
+
+export const FOCUS_MOBILE_MAX_WIDTH = 500;
+export const FOCUS_TABLET_MAX_WIDTH = 1024;
+export const FOCUS_WEB_VIEWPORT_ASPECT = 10 / 16;
+
+/**
+ * Canonical above-the-fold Focus viewport height for screen/HTML items
+ * (Stitch `focusViewport.ts`): `<= 500` mobile (390×884), `501..1024` tablet
+ * (768×1024), `> 1024` desktop (16:10). Returns `undefined` for document/markdown
+ * items so they keep width-only 1:1 framing instead of device-ratio clamping.
+ */
+export function resolveFocusViewportHeight(
+  width: number,
+  opts: { kind?: string } = {},
+): number | undefined {
+  if (!Number.isFinite(width) || width <= 0) return undefined;
+  const kind = opts.kind?.toLowerCase();
+  if (kind === "document" || kind === "markdown" || kind === "note") return undefined;
+  if (width <= FOCUS_MOBILE_MAX_WIDTH) return Math.max(1, Math.round((width * 884) / 390));
+  if (width <= FOCUS_TABLET_MAX_WIDTH) return Math.max(1, Math.round((width * 1024) / 768));
+  return Math.max(1, Math.round(width * FOCUS_WEB_VIEWPORT_ASPECT));
+}
+
+export interface FocusFrameLayout {
+  readonly scale: number;
+  readonly frameWidth: number;
+  readonly frameHeight: number;
+  readonly iframeHeight: number;
+  /** Unscaled crop height for native iframe scroll (identical across View/Edit/Interact), or null when un-cropped. */
+  readonly cropHeight: number | null;
+  readonly left: number;
+  readonly top: number;
+}
+
+/**
+ * Compute crisp `scale <= 1` Focus frame geometry (Stitch `focusLayout.ts`):
+ * frames `Math.min(nodeHeight, viewportHeight)` above the fold while taller
+ * screens crop to `iframeHeight` and scroll natively inside the frame.
+ */
+export function computeFocusFrameLayout(input: {
+  stageWidth: number;
+  stageHeight: number;
+  nodeWidth: number;
+  nodeHeight: number;
+  insets?: { top?: number; right?: number; bottom?: number; left?: number } | undefined;
+  viewportHeight?: number | undefined;
+}): FocusFrameLayout {
+  const topInset = input.insets?.top ?? 80;
+  const bottomInset = input.insets?.bottom ?? 80;
+  const leftInset = input.insets?.left ?? 24;
+  const rightInset = input.insets?.right ?? 24;
+  const availW = Math.max(1, input.stageWidth - leftInset - rightInset);
+  const availH = Math.max(1, input.stageHeight - topInset - bottomInset);
+  const nw = Math.max(1, input.nodeWidth);
+  const nh = Math.max(1, input.nodeHeight);
+  const foldH = input.viewportHeight !== undefined ? Math.min(nh, input.viewportHeight) : nh;
+  const scale = Math.min(1, availW / nw, availH / foldH);
+  const frameWidth = Math.round(nw * scale);
+  const maxVisibleUnscaledH = availH / scale;
+  const cropped = nh > maxVisibleUnscaledH + 0.5;
+  const iframeHeight = cropped ? Math.round(maxVisibleUnscaledH) : nh;
+  const frameHeight = Math.round(iframeHeight * scale);
+  return {
+    scale,
+    frameWidth,
+    frameHeight,
+    iframeHeight,
+    cropHeight: cropped ? iframeHeight : null,
+    left: Math.round(leftInset + (availW - frameWidth) / 2),
+    top: Math.round(topInset + (availH - frameHeight) / 2),
+  };
+}
