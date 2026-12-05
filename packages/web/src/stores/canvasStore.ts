@@ -1455,10 +1455,20 @@ function openSocket(canvasId: string): void {
       schedulePresenceFlush();
     } else if (message.type === "presence-roster") {
       const others = message.sessions.filter((session) => session.sessionId !== CLIENT_ID);
-      useCanvasStore.setState({
-        sessions: held(useCanvasStore.getState().sessions, others),
-        ...heldRegistry(message),
-      });
+      const prev = useCanvasStore.getState();
+      const nextSessions = held(prev.sessions, others);
+      const reg = heldRegistry(message);
+      if (
+        nextSessions !== prev.sessions ||
+        reg.actorColors !== prev.actorColors ||
+        reg.actorNames !== prev.actorNames ||
+        reg.actorJoins !== prev.actorJoins
+      ) {
+        useCanvasStore.setState({
+          sessions: nextSessions,
+          ...reg,
+        });
+      }
       // Somebody is dragging: the viewer that draws it, fetched the first time.
       if (others.some((session) => session.drag)) void import("../lib/livedrag.ts");
     } else if (message.type === "op-applied") {
