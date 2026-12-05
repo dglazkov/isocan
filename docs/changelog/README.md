@@ -18,6 +18,7 @@ screen per day, one row per week, open to anyone with the address.
 | Day | | What happened |
 | --- | --- | --- |
 | **[4 Dec](2026-12-04.md)** | Agents never own rooms, and legacy agent-owned canvases recover | Refused agent actors on `project.create`, spaces, and groups (`agent-owner`); resolved the human owner in `@isocan/api`, `@isocan/cli`, and `@isocan/voice-agent`; and fixed `admittingGrant`/`heldRung`/`namesTheCreator` so legacy agent-created canvases resolve `own` back to the human who owns the agent. Also preserved `?embed=1&chat=0` across web navigation and moved home `TopNav` inline. |
+| **[30 Nov](2026-11-30.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
 | **[29 Nov](2026-11-29.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
 | **[28 Nov](2026-11-28.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
 | **[27 Nov](2026-11-27.md)** | *Draft* | Not written up yet: the day's commits, quoted in full. Whoever writes the entry replaces this row. |
