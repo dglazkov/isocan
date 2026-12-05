@@ -16,8 +16,8 @@
 
 import { createPortal } from "react-dom";
 import { useTextAnchorStore } from "../stores/textAnchorStore.ts";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import type { Actor, CanvasContents, CommentThread, Item, NewComment } from "@isocan/core";
+import { lazy, memo, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import type { Actor, CanvasContents, CommentThread, Item, NewComment, PresenceSession } from "@isocan/core";
 import {
   collectItemRefCandidates,
   extractItemRefs,
@@ -73,9 +73,41 @@ export function makeComment(body: string): NewComment {
 import { usePresentation } from "../lib/canvasPresentation.ts";
 import { presentedOffset, previewedCanvas } from "../lib/presentation.ts";
 
+const liveActorSetCache = new WeakMap<PresenceSession[], Set<string>>();
+function cachedLiveActorIds(sessions: PresenceSession[]): Set<string> {
+  let set = liveActorSetCache.get(sessions);
+  if (!set) {
+    set = liveActorIds(sessions);
+    liveActorSetCache.set(sessions, set);
+  }
+  return set;
+}
+
+/** Subscribes to `viewport` ONLY while a thread popover is actually open. */
+function OpenThreadPopover({
+  thread,
+  world,
+  canvasId,
+  actor,
+}: {
+  thread: CommentThread;
+  world: { x: number; y: number };
+  canvasId: string;
+  actor: Actor;
+}) {
+  const viewport = useUiStore((s) => s.viewport);
+  return (
+    <ThreadPopover
+      thread={thread}
+      screen={worldToScreen(viewport, world.x, world.y)}
+      canvasId={canvasId}
+      actor={actor}
+    />
+  );
+}
+
 export function CommentLayer({ canvasId, actor }: { canvasId: string; actor: Actor }) {
   const canvas = useCanvasStore((s) => s.past?.canvas ?? s.canvas);
-  const viewport = useUiStore((s) => s.viewport);
   const gesture = useUiStore((s) => s.drag ?? s.groupPreview);
   const openThreadId = useUiStore((s) => s.openThreadId);
   const pendingComment = useUiStore((s) => s.pendingComment);
@@ -86,44 +118,84 @@ export function CommentLayer({ canvasId, actor }: { canvasId: string; actor: Act
   // A reader cannot comment, by the decision the roles journey records:
   // comments reach agents, and a rung that can start work is not a viewer.
   const canEdit = useCanEdit();
+  const pinsRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     void popovers().catch(() => {});
   }, []);
 
+  const entries = useMemo(() => {
+    if (!canvas) return [];
+    const shown = previewedCanvas(canvas, gesture);
+    // The main thread has no pin — it lives in the docked panel instead.
+    const threads = Object.values(canvas.threads).filter(
+      (thread) => !thread.main && (!presentation?.isolate || (thread.anchorItemId && presentation.items[thread.anchorItemId])),
+    );
+    return threads.map((thread) => {
+      const view = textViews[thread.id];
+      const positioned = thread.textAnchor && view?.x !== undefined && view.y !== undefined ? { ...thread, x: view.x, y: view.y } : thread;
+      // While a gesture is live the item has not moved in the replica yet, so
+      // the pin reads the anchor where the hand has it (`previewedCanvas`).
+      const anchor = positioned.anchorItemId ? shown.items[positioned.anchorItemId] : undefined;
+      const world = anchor ? presentedOffset(anchor, presentation, positioned) : threadWorldPos(canvas, positioned);
+      return {
+        thread,
+        world,
+        corner: atCorner(canvas, thread) && !(thread.textAnchor && textViews[thread.id]?.x !== undefined),
+      };
+    });
+  }, [canvas, gesture, presentation, textViews]);
+
+  const worldByIdRef = useRef<Map<string, { x: number; y: number }>>(new Map());
+  worldByIdRef.current = useMemo(() => {
+    const map = new Map<string, { x: number; y: number }>();
+    for (const entry of entries) map.set(entry.thread.id, entry.world);
+    return map;
+  }, [entries]);
+
+  // Position pins imperatively via CSS `translate` (compositor-only, stacks
+  // cleanly with `.pin`'s `transform: translate(...)`) on `viewport` changes
+  // so panning/zooming triggers zero React renders and zero layout recalcs.
+  useEffect(() => {
+    const root = pinsRef.current;
+    if (!root) return;
+    const sync = (vp = useUiStore.getState().viewport) => {
+      const map = worldByIdRef.current;
+      for (const el of root.children) {
+        const btn = el as HTMLElement;
+        const id = btn.dataset.pinId;
+        if (!id) continue;
+        const w = map.get(id);
+        if (!w) continue;
+        const sx = w.x * vp.scale + vp.tx;
+        const sy = w.y * vp.scale + vp.ty;
+        btn.style.translate = `${sx}px ${sy}px`;
+      }
+    };
+    sync();
+    return useUiStore.subscribe((st, prev) => {
+      if (st.viewport === prev.viewport) return;
+      sync(st.viewport);
+    });
+  }, [entries]);
+
   if (!canvas) return null;
-  const shown = previewedCanvas(canvas, gesture);
 
-  function pinWorldPos(thread: CommentThread): { x: number; y: number } {
-    const view = textViews[thread.id];
-    const positioned = thread.textAnchor && view?.x !== undefined && view.y !== undefined ? { ...thread, x: view.x, y: view.y } : thread;
-    // While a gesture is live the item has not moved in the replica yet, so
-    // the pin reads the anchor where the hand has it (`previewedCanvas`).
-    const anchor = positioned.anchorItemId ? shown.items[positioned.anchorItemId] : undefined;
-    return anchor ? presentedOffset(anchor, presentation, positioned) : threadWorldPos(canvas!, positioned);
-  }
-
-  // The main thread has no pin — it lives in the docked panel instead.
-  const threads = Object.values(canvas.threads).filter((thread) => !thread.main && (!presentation?.isolate || (thread.anchorItemId && presentation.items[thread.anchorItemId])));
-  const screenOf = (thread: CommentThread) => {
-    const world = pinWorldPos(thread);
-    return worldToScreen(viewport, world.x, world.y);
-  };
-  const openedThread = openThreadId ? canvas.threads[openThreadId] : undefined;
-  const openThread = openedThread?.main ? undefined : openedThread;
+  const openedEntry = openThreadId ? entries.find((e) => e.thread.id === openThreadId) : undefined;
 
   // Two layers: pins sit under panels (z 8); popovers sit above them (z 30).
   // One layer would trap the popover in the pins' stacking context.
   return (
     <>
-      <div style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 8 }}>
-        {threads.map((thread) => (
+      <div ref={pinsRef} style={{ position: "absolute", inset: 0, pointerEvents: "none", zIndex: 8 }}>
+        {entries.map(({ thread, world, corner }) => (
           <ThreadPin
             key={thread.id}
             thread={thread}
             canvasId={canvasId}
             actor={actor}
-            screen={screenOf(thread)}
-            corner={atCorner(canvas, thread) && !(thread.textAnchor && textViews[thread.id]?.x !== undefined)}
+            worldX={world.x}
+            worldY={world.y}
+            corner={corner}
             open={openThreadId === thread.id}
             unread={unreadCount(thread, seen, actor.id, joined)}
           />
@@ -132,11 +204,11 @@ export function CommentLayer({ canvasId, actor }: { canvasId: string; actor: Act
       {createPortal(
       <div style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: "var(--z-popover)" }}>
         <Suspense fallback={null}>
-        {openThread && (
-          <ThreadPopover
-            key={`${canvasId}:${openThread.id}`}
-            thread={openThread}
-            screen={screenOf(openThread)}
+        {openedEntry && (
+          <OpenThreadPopover
+            key={`${canvasId}:${openedEntry.thread.id}`}
+            thread={openedEntry.thread}
+            world={openedEntry.world}
             canvasId={canvasId}
             actor={actor}
           />
@@ -152,11 +224,12 @@ export function CommentLayer({ canvasId, actor }: { canvasId: string; actor: Act
 }
 
 
-function ThreadPin({
+const ThreadPin = memo(function ThreadPin({
   thread,
   canvasId,
   actor,
-  screen,
+  worldX,
+  worldY,
   corner,
   open,
   unread,
@@ -164,7 +237,8 @@ function ThreadPin({
   thread: CommentThread;
   canvasId: string;
   actor: Actor;
-  screen: { x: number; y: number };
+  worldX: number;
+  worldY: number;
   /** At its item's top-right corner: step clear of it — see `atCorner`. */
   corner: boolean;
   open: boolean;
@@ -173,16 +247,6 @@ function ThreadPin({
   const colors = useActorColors();
   const names = useActorNames();
   const marks = useActorMarks();
-  // A ring says somebody is here now. Without it a face on a pin looks the
-  // same whether they are reading this or asleep, and "who can I ask" is the
-  // question a pin is usually being looked at to answer.
-  //
-  // Subscribe to the sessions and build the Set OUTSIDE the selector: a
-  // selector that constructs a value returns a new reference every call, so
-  // the store looks changed on every render. That is an infinite loop, and it
-  // does not fail loudly — it blanks the whole app.
-  const sessions = useCanvasStore((s) => s.sessions);
-  const live = liveActorIds(sessions);
   const first = thread.comments[0]!;
   /* A critic worn by the lead (proactive-agent phase 8): the pin wears the
      critic's face and colour, read off its card's properties — two strings,
@@ -200,6 +264,18 @@ function ThreadPin({
   const shown = authors.length > 3 ? authors.slice(0, 2) : authors;
   const overflow = authors.length - shown.length;
   const newest = thread.comments[thread.comments.length - 1]!;
+
+  // A ring says somebody is here now. Select a primitive bitmask for this pin's
+  // shown authors from the WeakMap-cached live set so presence beats never
+  // re-render pins whose authors did not change online status.
+  const liveMask = useCanvasStore((s) => {
+    const live = cachedLiveActorIds(s.sessions);
+    let mask = 0;
+    for (let i = 0; i < shown.length; i++) {
+      if (live.has(shown[i]!.id)) mask |= 1 << i;
+    }
+    return mask;
+  });
 
   /**
    * **Dragging a pin that marks a PLACE.**
@@ -220,7 +296,6 @@ function ThreadPin({
    * it should do.
    */
   const movable = !thread.anchorItemId;
-  const scale = useUiStore((s) => s.viewport.scale);
   const from = useRef<{ x: number; y: number } | null>(null);
   const dragged = useRef(false);
   const [nudge, setNudge] = useState<{ dx: number; dy: number } | null>(null);
@@ -254,6 +329,7 @@ function ThreadPin({
     // screen space, but where it POINTS is a world fact and that is what the
     // op carries. `dragged` stays true until the click handler eats the click
     // this release is about to fire.
+    const scale = useUiStore.getState().viewport.scale;
     const dx = (e.clientX - start.x) / scale;
     const dy = (e.clientY - start.y) / scale;
     void sendEchoed(canvasId, actor, {
@@ -270,12 +346,18 @@ function ThreadPin({
       ? `${unread} new from ${actorNameIn(names, newest.author)} — ${newest.body.slice(0, 60)}`
       : `${lensTitle ? `${lensTitle} (worn by ${actorNameIn(names, first.author)})` : authors.map((author) => actorNameIn(names, author)).join(", ")} — ${first.body.slice(0, 60)}`;
 
+  const vp = useUiStore.getState().viewport;
+  const sx = worldX * vp.scale + vp.tx;
+  const sy = worldY * vp.scale + vp.ty;
+
   return (
     <button
+      data-pin-id={thread.id}
       className={`pin${corner ? " corner" : ""}${unread > 0 ? " unread" : ""}`}
       style={{
-        left: screen.x + (nudge?.dx ?? 0),
-        top: screen.y + (nudge?.dy ?? 0),
+        left: nudge ? nudge.dx : 0,
+        top: nudge ? nudge.dy : 0,
+        translate: `${sx}px ${sy}px`,
         pointerEvents: "auto",
       }}
       // Anchored pins say what they are instead of offering a move they will
@@ -295,14 +377,14 @@ function ThreadPin({
         useUiStore.getState().setOpenThread(open ? null : thread.id);
       }}
     >
-      {shown.map((author) =>
+      {shown.map((author, idx) =>
         lensTitle && author.id === first.author.id ? (
           <span className="pin-avatar" key={author.id} data-persona={persona} style={{ background: lensColor ?? "var(--accent)" }}>
             {lensTitle.replace(/^(the|a|an)\s+/i, "").charAt(0).toUpperCase()}
           </span>
         ) : (
           <span
-            className={`pin-avatar${live.has(author.id) ? " live" : ""}`}
+            className={`pin-avatar${(liveMask & (1 << idx)) !== 0 ? " live" : ""}`}
             key={author.id}
             style={{ background: actorColorIn(colors, author.id) }}
           >
@@ -314,7 +396,7 @@ function ThreadPin({
       {unread > 0 && <span className="pin-unread">{unread}</span>}
     </button>
   );
-}
+});
 
 /** The critic card a lens note is worn as — `critique.critic` restated, so the entry chunk does not carry the module. */
 function lensCard(canvas: CanvasContents | null, persona: string): Item | undefined {

@@ -14,7 +14,8 @@
  * limitations under the License.
  */
 
-import { useEffect, useMemo, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { CanvasContents, Item } from "@isocan/core";
 import { itemKind, kindFamily, spotlit } from "@isocan/core";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { ItemPeek } from "./ItemThumb.tsx";
@@ -80,57 +81,199 @@ export function Minimap() {
   );
 }
 
-/** Mounted only when the minimap is unfolded so folded state pays zero pan/zoom/presence renders. */
-function MinimapPanel() {
-  const colors = useActorColors();
-  const [lit, setLit] = useState(false);
-  const canvasId = useCanvasStore((s) => s.canvasId);
-  const [peek, setPeek] = useState<{ itemId: string; x: number; top: number } | null>(null);
-  const canvas = useCanvasStore((s) => s.canvas);
-  const sessions = useCanvasStore((s) => s.sessions);
-  const viewport = useUiStore((s) => s.viewport);
-  const followSessionId = useUiStore((s) => s.followSessionId);
-  const itemList = useMemo(() => (canvas ? Object.values(canvas.items) : []), [canvas]);
-  const itemBox = useMemo(() => (canvas ? itemsBounds(canvas) : null), [canvas]);
-  if (!canvas) return null;
+const MinimapItems = memo(function MinimapItems({
+  items,
+  worldMinX,
+  worldMinY,
+  scale,
+  lit,
+  peekItemId,
+  onPeek,
+  onLeave,
+}: {
+  items: readonly Item[];
+  worldMinX: number;
+  worldMinY: number;
+  scale: number;
+  lit: boolean;
+  peekItemId: string | null;
+  onPeek: (peek: { itemId: string; x: number; top: number }) => void;
+  onLeave: () => void;
+}) {
+  return (
+    <>
+      {items.map((item) => (
+        <rect
+          key={item.id}
+          className={`minimap-item${peekItemId === item.id ? " peeked" : ""}${lit && spotlit(item) ? " spot" : ""}`}
+          /* The family, not the kind: core owns the split (`kindFamily`), so
+             the stylesheet never holds a second copy of the kind list and a
+             module's kind is placed without the sheet having met it. */
+          data-family={kindFamily(itemKind(item))}
+          x={PAD + (item.x - worldMinX) * scale}
+          y={PAD + (item.y - worldMinY) * scale}
+          width={Math.max(item.width * scale, 2)}
+          height={Math.max(item.height * scale, 2)}
+          rx={1}
+          onPointerEnter={(e) => {
+            // Measured off the MAP, not the node: a card that shifted a few
+            // pixels as you slid along a row of screens would flicker, and the
+            // map's own top edge is the one line it must clear. The node only
+            // decides left-right.
+            const box = (e.currentTarget.ownerSVGElement ?? e.currentTarget).getBoundingClientRect();
+            const node = e.currentTarget.getBoundingClientRect();
+            onPeek({
+              itemId: item.id,
+              x: node.left + node.width / 2,
+              top: box.top,
+            });
+            // The same gesture the files panel makes: pointing at a row points
+            // at the thing itself, which outlines on the canvas behind.
+            useUiStore.getState().setPeeked(item.id);
+          }}
+          onPointerLeave={() => {
+            onLeave();
+            useUiStore.getState().setPeeked(null);
+          }}
+        />
+      ))}
+    </>
+  );
+});
 
-  // Everyone with a place to stand — an on-call session has none.
+const MinimapDots = memo(function MinimapDots({
+  canvas,
+  worldMinX,
+  worldMinY,
+  scale,
+}: {
+  canvas: CanvasContents;
+  worldMinX: number;
+  worldMinY: number;
+  scale: number;
+}) {
+  const colors = useActorColors();
+  const sessions = useCanvasStore((s) => s.sessions);
+  const followSessionId = useUiStore((s) => s.followSessionId);
+
   const standing = sessions.flatMap((session) => {
     const locus = sessionLocus(session, canvas);
     return locus ? [{ session, locus }] : [];
   });
 
-  // Viewport's world-space rectangle.
-  const vpTopLeft = screenToWorld(viewport, 0, 0);
-  const vpBottomRight = screenToWorld(viewport, window.innerWidth, window.innerHeight);
-  const world: Box = itemBox
-    ? {
-        minX: Math.min(itemBox.minX, vpTopLeft.x),
-        minY: Math.min(itemBox.minY, vpTopLeft.y),
-        maxX: Math.max(itemBox.maxX, vpBottomRight.x),
-        maxY: Math.max(itemBox.maxY, vpBottomRight.y),
-      }
-    : { minX: vpTopLeft.x, minY: vpTopLeft.y, maxX: vpBottomRight.x, maxY: vpBottomRight.y };
-  // An agent working past the edge of everything must still land on the map —
-  // that is the whole point of the dot (#39).
-  for (const { locus } of standing) {
-    world.minX = Math.min(world.minX, locus.x);
-    world.minY = Math.min(world.minY, locus.y);
-    world.maxX = Math.max(world.maxX, locus.x);
-    world.maxY = Math.max(world.maxY, locus.y);
-  }
+  return (
+    <>
+      {standing.map(({ session, locus }) => (
+        <circle
+          key={session.sessionId}
+          // `followed` rather than a stroke colour: the ring was a literal
+          // ("#1f3fd0" when followed, "#fff" otherwise), and an SVG
+          // presentation attribute takes no var(), so neither could move with
+          // the theme — the light accent measured 2.25:1 on the graphite
+          // panel, and the white ring was the panel itself in light.
+          className={`minimap-dot${session.activity ? " working" : ""}${
+            quietFor(session) ? " quiet" : ""
+          }${session.sessionId === followSessionId ? " followed" : ""}`}
+          cx={PAD + (locus.x - worldMinX) * scale}
+          cy={PAD + (locus.y - worldMinY) * scale}
+          r={3}
+          fill={actorColorIn(colors, session.actor.id)}
+          strokeWidth={1.2}
+        >
+          <title>{session.label ?? session.actor.name}</title>
+        </circle>
+      ))}
+    </>
+  );
+});
+
+function boxContains(outer: Box, inner: Box): boolean {
+  return (
+    inner.minX >= outer.minX &&
+    inner.minY >= outer.minY &&
+    inner.maxX <= outer.maxX &&
+    inner.maxY <= outer.maxY
+  );
+}
+
+function viewportBox(vp: { tx: number; ty: number; scale: number }): Box {
+  const tl = screenToWorld(vp, 0, 0);
+  const br = screenToWorld(vp, window.innerWidth, window.innerHeight);
+  return { minX: tl.x, minY: tl.y, maxX: br.x, maxY: br.y };
+}
+
+/** Mounted only when the minimap is unfolded so folded state pays zero pan/zoom/presence renders. */
+function MinimapPanel() {
+  const [lit, setLit] = useState(false);
+  const canvasId = useCanvasStore((s) => s.canvasId);
+  const [peek, setPeek] = useState<{ itemId: string; x: number; top: number } | null>(null);
+  const canvas = useCanvasStore((s) => s.canvas);
+  const itemList = useMemo(() => (canvas ? Object.values(canvas.items) : []), [canvas]);
+  const itemBox = useMemo(() => (canvas ? itemsBounds(canvas) : null), [canvas]);
+  // Track viewport bounds in React state ONLY when panning outside the item
+  // bounds (which rescales the map). Normal pan/zoom inside the board updates
+  // `vpRectRef` directly in the DOM with zero React renders of 250 rects.
+  const [vpBounds, setVpBounds] = useState<Box>(() => viewportBox(useUiStore.getState().viewport));
+  const vpRectRef = useRef<SVGRectElement | null>(null);
+
+  const world: Box = useMemo(() => {
+    const base: Box = itemBox
+      ? {
+          minX: Math.min(itemBox.minX, vpBounds.minX),
+          minY: Math.min(itemBox.minY, vpBounds.minY),
+          maxX: Math.max(itemBox.maxX, vpBounds.maxX),
+          maxY: Math.max(itemBox.maxY, vpBounds.maxY),
+        }
+      : vpBounds;
+    return base;
+  }, [itemBox, vpBounds]);
 
   const scale = Math.min(
     (MAP_W - PAD * 2) / Math.max(world.maxX - world.minX, 1),
     (MAP_H - PAD * 2) / Math.max(world.maxY - world.minY, 1),
   );
-  const mapX = (wx: number) => PAD + (wx - world.minX) * scale;
-  const mapY = (wy: number) => PAD + (wy - world.minY) * scale;
+
+  const worldRef = useRef(world);
+  worldRef.current = world;
+  const scaleRef = useRef(scale);
+  scaleRef.current = scale;
+  const itemBoxRef = useRef(itemBox);
+  itemBoxRef.current = itemBox;
+
+  useEffect(() => {
+    const syncRect = (vp = useUiStore.getState().viewport) => {
+      const vb = viewportBox(vp);
+      const curItemBox = itemBoxRef.current;
+      const curWorld = worldRef.current;
+      // If the viewport stepped outside the current map bounds, or was outside
+      // itemBox and moved (shrinking/expanding the map), let React rescale.
+      if (!curItemBox || !boxContains(curWorld, vb) || !boxContains(curItemBox, curWorld)) {
+        setVpBounds(vb);
+      }
+      const rectEl = vpRectRef.current;
+      if (!rectEl) return;
+      const s = scaleRef.current;
+      const w = worldRef.current;
+      rectEl.setAttribute("x", String(PAD + (vb.minX - w.minX) * s));
+      rectEl.setAttribute("y", String(PAD + (vb.minY - w.minY) * s));
+      rectEl.setAttribute("width", String((vb.maxX - vb.minX) * s));
+      rectEl.setAttribute("height", String((vb.maxY - vb.minY) * s));
+    };
+    syncRect();
+    return useUiStore.subscribe((st, prev) => {
+      if (st.viewport === prev.viewport) return;
+      syncRect(st.viewport);
+    });
+  }, [world, scale]);
+
+  const clearPeek = useCallback(() => setPeek(null), []);
+
+  if (!canvas) return null;
 
   function centerViewAt(e: React.PointerEvent<SVGSVGElement>) {
     const rect = e.currentTarget.getBoundingClientRect();
-    const wx = (e.clientX - rect.left - PAD) / scale + world.minX;
-    const wy = (e.clientY - rect.top - PAD) / scale + world.minY;
+    const wx = (e.clientX - rect.left - PAD) / scaleRef.current + worldRef.current.minX;
+    const wy = (e.clientY - rect.top - PAD) / scaleRef.current + worldRef.current.minY;
     const ui = useUiStore.getState();
     const vp = ui.viewport;
     ui.setViewport({
@@ -171,66 +314,28 @@ function MinimapPanel() {
             setPeek(null);
           }}
         >
-          {itemList.map((item) => (
-        <rect
-          key={item.id}
-          className={`minimap-item${peek?.itemId === item.id ? " peeked" : ""}${lit && spotlit(item) ? " spot" : ""}`}
-          /* The family, not the kind: core owns the split (`kindFamily`), so
-             the stylesheet never holds a second copy of the kind list and a
-             module's kind is placed without the sheet having met it. */
-          data-family={kindFamily(itemKind(item))}
-          x={mapX(item.x)}
-          y={mapY(item.y)}
-          width={Math.max(item.width * scale, 2)}
-          height={Math.max(item.height * scale, 2)}
-          rx={1}
-          onPointerEnter={(e) => {
-            // Measured off the MAP, not the node: a card that shifted a few
-            // pixels as you slid along a row of screens would flicker, and the
-            // map's own top edge is the one line it must clear. The node only
-            // decides left-right.
-            const box = (e.currentTarget.ownerSVGElement ?? e.currentTarget).getBoundingClientRect();
-            const node = e.currentTarget.getBoundingClientRect();
-            setPeek({
-              itemId: item.id,
-              x: node.left + node.width / 2,
-              top: box.top,
-            });
-            // The same gesture the files panel makes: pointing at a row points
-            // at the thing itself, which outlines on the canvas behind.
-            useUiStore.getState().setPeeked(item.id);
-          }}
-          onPointerLeave={() => {
-            setPeek(null);
-            useUiStore.getState().setPeeked(null);
-          }}
-        />
-      ))}
-          {standing.map(({ session, locus }) => (
-        <circle
-          key={session.sessionId}
-          // `followed` rather than a stroke colour: the ring was a literal
-          // ("#1f3fd0" when followed, "#fff" otherwise), and an SVG
-          // presentation attribute takes no var(), so neither could move with
-          // the theme — the light accent measured 2.25:1 on the graphite
-          // panel, and the white ring was the panel itself in light.
-          className={`minimap-dot${session.activity ? " working" : ""}${
-            quietFor(session) ? " quiet" : ""
-          }${session.sessionId === followSessionId ? " followed" : ""}`}
-          cx={mapX(locus.x)}
-          cy={mapY(locus.y)}
-          r={3}
-          fill={actorColorIn(colors, session.actor.id)}
-          strokeWidth={1.2}
-        >
-          <title>{session.label ?? session.actor.name}</title>
-        </circle>
-      ))}
+          <MinimapItems
+            items={itemList}
+            worldMinX={world.minX}
+            worldMinY={world.minY}
+            scale={scale}
+            lit={lit}
+            peekItemId={peek?.itemId ?? null}
+            onPeek={setPeek}
+            onLeave={clearPeek}
+          />
+          <MinimapDots
+            canvas={canvas}
+            worldMinX={world.minX}
+            worldMinY={world.minY}
+            scale={scale}
+          />
           <rect
-            x={mapX(vpTopLeft.x)}
-            y={mapY(vpTopLeft.y)}
-            width={(vpBottomRight.x - vpTopLeft.x) * scale}
-            height={(vpBottomRight.y - vpTopLeft.y) * scale}
+            ref={vpRectRef}
+            x={PAD + (vpBounds.minX - world.minX) * scale}
+            y={PAD + (vpBounds.minY - world.minY) * scale}
+            width={(vpBounds.maxX - vpBounds.minX) * scale}
+            height={(vpBounds.maxY - vpBounds.minY) * scale}
             className="minimap-viewport"
             fill="none"
             strokeWidth={1.5}

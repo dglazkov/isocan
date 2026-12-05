@@ -31,9 +31,6 @@ const FADE_MS = 750;
  */
 export function CursorGlow() {
   const on = useUiStore((s) => s.cursorGlow);
-  const scale = useUiStore((s) => s.viewport.scale);
-  const tx = useUiStore((s) => s.viewport.tx);
-  const ty = useUiStore((s) => s.viewport.ty);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -44,6 +41,12 @@ export function CursorGlow() {
     let last = 0;
     let running = false;
 
+    const syncViewport = (vp = useUiStore.getState().viewport) => {
+      el.style.backgroundSize = `${GRID * vp.scale}px ${GRID * vp.scale}px`;
+      el.style.backgroundPosition = `${vp.tx}px ${vp.ty}px`;
+    };
+    syncViewport();
+
     function tick(now: number) {
       const dt = last ? now - last : 16;
       last = now;
@@ -52,6 +55,7 @@ export function CursorGlow() {
       if (opacity > 0.002) {
         raf = requestAnimationFrame(tick);
       } else {
+        opacity = 0;
         running = false;
         last = 0;
       }
@@ -59,6 +63,7 @@ export function CursorGlow() {
     function onMove(e: PointerEvent) {
       el!.style.setProperty("--gx", `${e.clientX}px`);
       el!.style.setProperty("--gy", `${e.clientY}px`);
+      if (opacity === 0) syncViewport();
       opacity = 1;
       el!.style.opacity = "1";
       if (!running) {
@@ -67,8 +72,13 @@ export function CursorGlow() {
         raf = requestAnimationFrame(tick);
       }
     }
+    const unsub = useUiStore.subscribe((st, prev) => {
+      if (st.viewport === prev.viewport || opacity <= 0) return;
+      syncViewport(st.viewport);
+    });
     window.addEventListener("pointermove", onMove);
     return () => {
+      unsub();
       window.removeEventListener("pointermove", onMove);
       cancelAnimationFrame(raf);
     };
@@ -79,14 +89,5 @@ export function CursorGlow() {
   // than hiding its result.
   if (!on) return null;
   // The brighter grid must sit exactly over the base one — same size and origin.
-  return (
-    <div
-      ref={ref}
-      className="cursor-glow"
-      style={{
-        backgroundSize: `${GRID * scale}px ${GRID * scale}px`,
-        backgroundPosition: `${tx}px ${ty}px`,
-      }}
-    />
-  );
+  return <div ref={ref} className="cursor-glow" />;
 }
