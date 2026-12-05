@@ -20,6 +20,7 @@ import { citeLabel, designWordSpans, goodnightNotes, parentOf, proposalCites, pr
 import { useCanEdit } from "../lib/capability.ts";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 import "./proposal-marks.css";
 
 /**
@@ -70,7 +71,7 @@ export default function ProposalMarks({ canvasId, actor }: { canvasId: string; a
     [nights, proposals, measured, canEdit],
   );
   // Subscribe only to viewport.scale (not the full viewport) so panning never recomputes or serializes placements.
-  const scale = useUiStore((s) => s.viewport.scale);
+  const scale = useViewportStore((s) => s.viewport.scale);
   const places = useMemo(
     () =>
       new Map(

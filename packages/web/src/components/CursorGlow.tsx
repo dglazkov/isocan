@@ -16,6 +16,7 @@
 
 import { useEffect, useRef } from "react";
 import { useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 
 /** World grid spacing, in px at scale 1 — must match .canvas-viewport's dots. */
 const GRID = 22;
@@ -41,7 +42,7 @@ export function CursorGlow() {
     let last = 0;
     let running = false;
 
-    const syncViewport = (vp = useUiStore.getState().viewport) => {
+    const syncViewport = (vp = useViewportStore.getState().viewport) => {
       el.style.backgroundSize = `${GRID * vp.scale}px ${GRID * vp.scale}px`;
       el.style.backgroundPosition = `${vp.tx}px ${vp.ty}px`;
     };
@@ -72,7 +73,7 @@ export function CursorGlow() {
         raf = requestAnimationFrame(tick);
       }
     }
-    const unsub = useUiStore.subscribe((st, prev) => {
+    const unsub = useViewportStore.subscribe((st, prev) => {
       if (st.viewport === prev.viewport || opacity <= 0) return;
       syncViewport(st.viewport);
     });

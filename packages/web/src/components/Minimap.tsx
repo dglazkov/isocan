@@ -20,6 +20,7 @@ import { itemKind, kindFamily, spotlit } from "@isocan/core";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { ItemPeek } from "./ItemThumb.tsx";
 import { useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 import { itemsBounds, screenToWorld, type Box } from "../lib/viewport.ts";
 import { actorColorIn, useActorColors } from "../lib/colors.ts";
 import { quietFor, sessionLocus } from "../lib/presence.ts";
@@ -213,7 +214,7 @@ function MinimapPanel() {
   // Track viewport bounds in React state ONLY when panning outside the item
   // bounds (which rescales the map). Normal pan/zoom inside the board updates
   // `vpRectRef` directly in the DOM with zero React renders of 250 rects.
-  const [vpBounds, setVpBounds] = useState<Box>(() => viewportBox(useUiStore.getState().viewport));
+  const [vpBounds, setVpBounds] = useState<Box>(() => viewportBox(useViewportStore.getState().viewport));
   const vpRectRef = useRef<SVGRectElement | null>(null);
 
   const world: Box = useMemo(() => {
@@ -241,7 +242,7 @@ function MinimapPanel() {
   itemBoxRef.current = itemBox;
 
   useEffect(() => {
-    const syncRect = (vp = useUiStore.getState().viewport) => {
+    const syncRect = (vp = useViewportStore.getState().viewport) => {
       const vb = viewportBox(vp);
       const curItemBox = itemBoxRef.current;
       const curWorld = worldRef.current;
@@ -260,7 +261,7 @@ function MinimapPanel() {
       rectEl.setAttribute("height", String((vb.maxY - vb.minY) * s));
     };
     syncRect();
-    return useUiStore.subscribe((st, prev) => {
+    return useViewportStore.subscribe((st, prev) => {
       if (st.viewport === prev.viewport) return;
       syncRect(st.viewport);
     });

@@ -17,6 +17,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 import {
   edgeBeacons,
   formatDistance,
@@ -60,7 +61,7 @@ export function EdgeRadar({ canvasId }: { canvasId: string }) {
   // receiving remote ops on a 250-item canvas never re-clusters off-screen
   // beacons on every 16ms frame or WebSocket message.
   const [snap, setSnap] = useState(() => ({
-    viewport: useUiStore.getState().viewport,
+    viewport: useViewportStore.getState().viewport,
     items: useCanvasStore.getState().canvas?.items,
   }));
   const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
@@ -71,7 +72,7 @@ export function EdgeRadar({ canvasId }: { canvasId: string }) {
     let last = 0;
     const flush = () => {
       last = performance.now();
-      const viewport = useUiStore.getState().viewport;
+      const viewport = useViewportStore.getState().viewport;
       const items = useCanvasStore.getState().canvas?.items;
       setSnap((prev) => (prev.viewport === viewport && prev.items === items ? prev : { viewport, items }));
     };
@@ -91,7 +92,7 @@ export function EdgeRadar({ canvasId }: { canvasId: string }) {
         }, wait);
       }
     };
-    const unsubUi = useUiStore.subscribe((s, prev) => {
+    const unsubUi = useViewportStore.subscribe((s, prev) => {
       if (s.viewport !== prev.viewport) schedule();
     });
     const unsubCanvas = useCanvasStore.subscribe((s, prev) => {

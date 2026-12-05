@@ -18,6 +18,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import type { CanvasTheme, ThemeAnchor } from "@isocan/core";
 import { useCanvasStore } from "../../stores/canvasStore.ts";
 import { useUiStore } from "../../stores/uiStore.ts";
+import { useViewportStore } from "../../stores/viewportStore.ts";
 import { groundView, itemRects, toGround } from "../../lib/groundfield.ts";
 import { groundCursors } from "../../lib/groundcursors.ts";
 import { isAgentActor, useActorKinds } from "../../lib/actorkinds.ts";
@@ -140,7 +141,7 @@ export function LivingGround({
       items();
 
       off.push(
-        useUiStore.subscribe((s, prev) => {
+        useViewportStore.subscribe((s, prev) => {
           if (s.viewport === prev.viewport) return;
           h.setView(viewOf());
           items();

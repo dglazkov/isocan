@@ -20,6 +20,7 @@ import type { Actor } from "@isocan/core";
 import { OfflineError, redo, undo } from "../lib/api.ts";
 import { setNotice } from "../stores/canvasStore.ts";
 import { useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 import { useDismissOnOutside } from "../lib/dismiss.ts";
 import { zoomBy, zoomTo100, zoomToFit, zoomToSelection } from "../lib/zoomactions.ts";
 import { useCanEdit } from "../lib/capability.ts";
@@ -46,7 +47,7 @@ function sayWhy(err: unknown): void {
 }
 
 export function ZoomControls({ canvasId, actor }: { canvasId: string; actor: Actor }) {
-  const scale = useUiStore((s) => s.viewport.scale);
+  const scale = useViewportStore((s) => s.viewport.scale);
   const hasSelection = useUiStore((s) => s.selectedItemIds.length > 0);
   const canEdit = useCanEdit();
   const undoHidden = useChromeHidden("zoom.undo");

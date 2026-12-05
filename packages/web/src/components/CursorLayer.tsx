@@ -17,7 +17,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useCanvasCursor } from "../lib/wearscursor.ts";
 import { useCanvasStore } from "../stores/canvasStore.ts";
-import { useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 import { worldToScreen } from "../lib/viewport.ts";
 import { actorColorIn, useActorColors } from "../lib/colors.ts";
 import { cursorChipLabel, formatAgentPill, handleForActor, pointerMark, type Actor } from "@isocan/core";
@@ -56,7 +56,7 @@ export function CursorLayer({ actor = null }: { actor?: Actor | null } = {}) {
   // (#195). A selector rather than the whole canvas: this re-renders on every
   // cursor move, and reading `canvas` here would re-render on every op.
   const cursorPath = useCanvasCursor();
-  const viewport = useUiStore((s) => s.viewport);
+  const viewport = useViewportStore((s) => s.viewport);
   const animated = useRef(new Map<string, CursorAnim>());
   const [, force] = useState(0);
 

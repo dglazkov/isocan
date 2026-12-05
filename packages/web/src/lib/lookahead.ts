@@ -16,7 +16,7 @@
 
 import { isArea, isDrawingItem, isGroupItem, isTextItem, visualFaceOf, type Item } from "@isocan/core";
 import { useCallback, useEffect, useRef, useSyncExternalStore, type RefObject } from "react";
-import { useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 import { warmHtmlSnapshot, warmIdleHtmlSnapshot } from "./htmlsnapshot.ts";
 import type { Viewport } from "./viewport.ts";
 
@@ -424,7 +424,7 @@ export function useViewportLookahead(
         : null;
     if (ro && stageRef.current) ro.observe(stageRef.current);
 
-    const unsub = useUiStore.subscribe((state, prev) => {
+    const unsub = useViewportStore.subscribe((state, prev) => {
       if (state.viewport === prev.viewport) return;
       const now = performance.now();
       const dt = now - lastAt;

@@ -39,6 +39,7 @@ import { publishCursor, setNotice, useCanvasStore } from "../stores/canvasStore.
 import { useSettling } from "../lib/settling.ts";
 import { useViewportLookahead } from "../lib/lookahead.ts";
 import { type Tool, useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 import { pan, pinch, pinchFactor, screenToWorld, worldToScreen, zoomAt, type TwoPoints, type Viewport } from "../lib/viewport.ts";
 import { moduleDropFor } from "../modules.ts";
 import { creationDestination, selectCreatedItems } from "../lib/groupplacement.ts";
@@ -1354,15 +1355,20 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
       }
     };
 
-    cullNowRef.current = (force: boolean) => cull(useUiStore.getState().viewport, force);
-    cull(useUiStore.getState().viewport, true);
-    const unsub = useUiStore.subscribe((st, prev) => {
-      if (st.viewport === prev.viewport && st.selectedItemIds === prev.selectedItemIds) return;
-      cull(st.viewport, st.selectedItemIds !== prev.selectedItemIds);
+    cullNowRef.current = (force: boolean) => cull(useViewportStore.getState().viewport, force);
+    cull(useViewportStore.getState().viewport, true);
+    const unsubVp = useViewportStore.subscribe((st, prev) => {
+      if (st.viewport === prev.viewport) return;
+      cull(st.viewport, false);
+    });
+    const unsubSel = useUiStore.subscribe((st, prev) => {
+      if (st.selectedItemIds === prev.selectedItemIds) return;
+      cull(useViewportStore.getState().viewport, true);
     });
     return () => {
       cullNowRef.current = null;
-      unsub();
+      unsubVp();
+      unsubSel();
     };
   }, []);
 
@@ -1536,8 +1542,8 @@ const Follows = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement> & { pa
       paint(el, vp, prevScale);
       prevScale = vp.scale;
     };
-    apply(useUiStore.getState().viewport);
-    return useUiStore.subscribe((s, prev) => {
+    apply(useViewportStore.getState().viewport);
+    return useViewportStore.subscribe((s, prev) => {
       if (s.viewport === prev.viewport) return;
       apply(s.viewport);
     });
@@ -1579,7 +1585,7 @@ function GuideLines() {
   const guides = useUiStore((s) => s.guides);
   const spacing = useUiStore((s) => s.spacing);
   const active = guides.length > 0 || spacing.length > 0;
-  const viewport = useUiStore((s) => (active ? s.viewport : null));
+  const viewport = useViewportStore((s) => (active ? s.viewport : null));
   if (!active || !viewport) return null;
   return (
     <>
@@ -1631,7 +1637,7 @@ function GuideLines() {
 
 function MarqueeRect() {
   const marquee = useUiStore((s) => s.marquee);
-  const viewport = useUiStore((s) => (s.marquee ? s.viewport : null));
+  const viewport = useViewportStore((s) => (marquee ? s.viewport : null));
   if (!marquee || !viewport) return null;
   const a = worldToScreen(viewport, marquee.x1, marquee.y1);
   const b = worldToScreen(viewport, marquee.x2, marquee.y2);

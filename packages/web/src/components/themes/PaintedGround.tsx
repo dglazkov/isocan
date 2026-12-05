@@ -15,7 +15,7 @@
  */
 
 import { zoomFade, type CanvasTheme, type ThemeAnchor } from "@isocan/core";
-import { useUiStore } from "../../stores/uiStore.ts";
+import { useViewportStore } from "../../stores/viewportStore.ts";
 import "./meadow.css";
 import "./night.css";
 import "./snow.css";
@@ -119,9 +119,9 @@ export const PAINTED: Partial<Record<CanvasTheme, { world: number; pinned?: true
 };
 
 export function PaintedGround({ theme, anchor }: { theme: CanvasTheme; anchor: ThemeAnchor }) {
-  const scale = useUiStore((s) => s.viewport.scale);
-  const tx = useUiStore((s) => s.viewport.tx);
-  const ty = useUiStore((s) => s.viewport.ty);
+  const scale = useViewportStore((s) => s.viewport.scale);
+  const tx = useViewportStore((s) => s.viewport.tx);
+  const ty = useViewportStore((s) => s.viewport.ty);
   /**
    * Pinned to the window: the picture does not move and does not scale, so
    * items travel across it. A third of the world size, matching what the

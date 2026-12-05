@@ -27,6 +27,7 @@ import { TEXT_MARK_CSS } from "../lib/chrome.ts";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { useGistStore } from "../stores/gistStore.ts";
 import { useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 import "./semantic-zoom.css";
 
 /**
@@ -320,8 +321,10 @@ function watch(canvasId: string): () => void {
     settle = setTimeout(() => void run(), ms);
   }
 
-  const offView = useUiStore.subscribe((s, before) => {
+  const offVp = useViewportStore.subscribe((s, before) => {
     if (s.viewport !== before.viewport) schedule();
+  });
+  const offView = useUiStore.subscribe((s, before) => {
     if (s.experiments.includes(VISION) !== before.experiments.includes(VISION)) {
       // Looking at pictures turned on or off: nothing read or shown under the other setting carries over, and with it off nothing made from pictures stays on screen.
       byKey.clear();
@@ -342,6 +345,7 @@ function watch(canvasId: string): () => void {
     clearTimeout(resume);
     clearTimeout(visionResume);
     for (const timer of timers.values()) clearTimeout(timer);
+    offVp();
     offView();
     offCanvas();
     useGistStore.setState({}, true);

@@ -85,6 +85,7 @@ import { FrameAnchor, anchored, anchorFromMessage, nextSpot, type FrameSpot } fr
 import { fetchBlobText, peekBlobText, type TextLoad } from "../lib/blobtext.ts";
 const DesignSystemView = lazy(() => import("./DesignSystemView.tsx").then((module) => ({ default: module.DesignSystemView })));
 import { useUiStore } from "../stores/uiStore.ts";
+import { useSettledScaleStore } from "../stores/viewportStore.ts";
 import { useGistStore } from "../stores/gistStore.ts";
 import { publishDrag, sendEchoed, setNotice, useCanvasStore } from "../stores/canvasStore.ts";
 import { actorColorIn, useActorColors } from "../lib/colors.ts";
@@ -252,27 +253,54 @@ function ItemViewInner({
     () => (mark === null ? roundMarks : [mark, ...roundMarks.filter((m) => m !== mark)]),
     [mark, roundMarks],
   );
-  const selected = useUiStore((s) => s.selectedItemIds.includes(item.id));
-  const soleSelection = useUiStore(
-    (s) => s.selectedItemIds.length === 1 && s.selectedItemIds[0] === item.id,
-  );
-  const parentSelected = useUiStore(
-    (s) => Boolean(item.containerId && s.selectedItemIds.length === 1 && s.selectedItemIds[0] === item.containerId),
-  );
+  // Pack all per-item UI flags into ONE primitive bitmask selector so each
+  // ItemView registers 1 Zustand listener instead of 14.
+  const uiFlags = useUiStore((s) => {
+    const selLen = s.selectedItemIds.length;
+    const isSelected = selLen > 0 && s.selectedItemIds.includes(item.id);
+    const isSole = selLen === 1 && s.selectedItemIds[0] === item.id;
+    const isParentSel = Boolean(item.containerId && selLen === 1 && s.selectedItemIds[0] === item.containerId);
+    const isLifted = !!(s.drag?.lift?.includes(item.id) || s.groupPreview?.lift?.includes(item.id) || s.holdLiftedId === item.id);
+    const aimCode =
+      s.aim?.itemId === item.id ? 1 :
+      s.aim?.inside === item.id ? 2 :
+      item.containerId && s.aim?.among === item.containerId ? 3 : 0;
+    return (
+      (isSelected ? 1 : 0) |
+      (isSole ? 2 : 0) |
+      (isParentSel ? 4 : 0) |
+      (isLifted ? 8 : 0) |
+      (s.groupDropTargetId === item.id ? 16 : 0) |
+      (s.groupDropOutId === item.id ? 32 : 0) |
+      (s.enteredItemId === item.id ? 64 : 0) |
+      (s.renamingItemId === item.id ? 128 : 0) |
+      (s.peekedItemId === item.id ? 256 : 0) |
+      (s.commentMode ? 512 : 0) |
+      (s.hoveredItemId === item.id ? 1024 : 0) |
+      (selLen > 1 ? 2048 : 0) |
+      (aimCode << 12)
+    );
+  });
+  const selected = (uiFlags & 1) !== 0;
+  const soleSelection = (uiFlags & 2) !== 0;
+  const parentSelected = (uiFlags & 4) !== 0;
+  const lifted = (uiFlags & 8) !== 0;
+  const dropTarget = (uiFlags & 16) !== 0;
+  const dropOut = (uiFlags & 32) !== 0;
+  const entered = (uiFlags & 64) !== 0;
+  const renaming = (uiFlags & 128) !== 0;
+  const peeked = (uiFlags & 256) !== 0;
+  const commentMode = (uiFlags & 512) !== 0;
+  const hovered = (uiFlags & 1024) !== 0;
+  const manySelected = (uiFlags & 2048) !== 0;
+  const aimCode = (uiFlags >> 12) & 3;
+  // What a press here would take (core `groupAim`), never CSS `:hover`.
+  const aimed = aimCode === 1 ? " hover-target" : aimCode === 2 ? " reach-inside" : aimCode === 3 ? " reach-among" : "";
+
   const drag = useUiStore((s) => (s.drag?.itemIds.includes(item.id) ? s.drag : null));
   const makeRoom = useUiStore((s) => s.makeRoomOffsets?.get(item.id) ?? null);
-  // Held, not merely carried: see `DragState.lift` and `.item.lifted`.
-  const lifted = useUiStore((s) => !!(s.drag?.lift?.includes(item.id) || s.groupPreview?.lift?.includes(item.id) || s.holdLiftedId === item.id));
   const resize = useUiStore((s) => (s.resize?.itemId === item.id ? s.resize : null));
   const groupBox = useUiStore((s) => s.groupPreview?.boxes.get(item.id));
-  const dropTarget = useUiStore((s) => s.groupDropTargetId === item.id);
-  const dropOut = useUiStore((s) => s.groupDropOutId === item.id);
-  // What a press here would take (core `groupAim`), never CSS `:hover`.
-  const aimed = useUiStore((s) => s.aim?.itemId === item.id ? " hover-target" : s.aim?.inside === item.id ? " reach-inside" : item.containerId && s.aim?.among === item.containerId ? " reach-among" : "");
-  const entered = useUiStore((s) => s.enteredItemId === item.id);
-  const renaming = useUiStore((s) => s.renamingItemId === item.id);
-  const peeked = useUiStore((s) => s.peekedItemId === item.id);
-  const commentMode = useUiStore((s) => s.commentMode);
   const canEdit = useCanEdit();
   /**
    * **Arrival motion** (motion note, recommendation 2): an item that
@@ -337,7 +365,7 @@ function ItemViewInner({
   // here: a text node's mark, or a group's or an area's card with its
   // members' type size, which the zoom turns into `Z_GIST`.
   const gistEntry = useGistStore((s) => s[item.id]);
-  const zoom = useUiStore((s) => zoomDecisions(item, width, height, s.viewport.scale, held, gistEntry?.px));
+  const zoom = useSettledScaleStore((s) => zoomDecisions(item, width, height, s.scale, held, gistEntry?.px));
   const roomy = (held.r = (zoom & Z_ROOMY) !== 0);
   // The members cannot be read: the summary card shows inside the frame, and
   // the frame rises over them (`.gisted`). Never for a stacked group's card.
@@ -365,24 +393,9 @@ function ItemViewInner({
    * — and `titleRoom` is in core, because it is geometry that is wrong in one
    * direction at one zoom level and a browser is a poor place to learn that.
    */
-  const hovered = useUiStore((st) => st.hoveredItemId === item.id);
-  /**
-   * **Many selected is the case that cannot reach; one is not.**
-   *
-   * The rule started as hover-only, and that made clicking a hovered item
-   * snap its name back to the card — the reach appearing and vanishing on the
-   * same pointer gesture. The reason to exclude selection was never selection
-   * itself, it was MANY: a marquee over nine items would have nine names
-   * reaching over each other. One selected item has exactly the same
-   * one-name-at-a-time property that makes hover safe.
-   *
-   * A boolean rather than the array, so this re-renders only when the
-   * selection crosses one-to-many, not on every click.
-   */
-  const manySelected = useUiStore((st) => st.selectedItemIds.length > 1);
   const mayReach = !renaming && !manySelected && (hovered || selected);
-  // The one or two items that may reach follow the raw scale; the rest do not.
-  const reachScale = useUiStore((st) => (mayReach ? st.viewport.scale : 1));
+  // The one or two items that may reach follow the settled scale; the rest do not.
+  const reachScale = useSettledScaleStore((st) => (mayReach ? st.scale : 1));
   const reach = useCanvasStore((st) => {
     if (!mayReach) return null;
     // The neighbours DRAWN beside it, which in the past are the past's.
@@ -458,7 +471,7 @@ function ItemViewInner({
   // frame in place of the words, in the same item, never a second one.
   const docId = source && current.mimeType === DOC_MIME ? googleDocId(source) : null;
   const liveDoc = useUiStore((s) => docId !== null && s.liveDocs.includes(item.id));
-  const setDocLive = useUiStore((s) => s.setDocLive);
+  const setDocLive = useUiStore.getState().setDocLive;
   // An HTML screen renders its own small WebP snapshot (`useHtmlSnapshot`)
   // when zoomed out — its small form IS the signal, like `picture` above, so
   // it keeps its preview while near the window and needs no `.kind-mark`.
@@ -2128,7 +2141,7 @@ function HtmlItemView({
   const warmAnchor = spot.carried ?? spot.reported ?? anchor;
   // Booleans and a band, never the raw zoom: a selector that returned the
   // scale would re-render every screen on every step of a zoom.
-  const band = useUiStore((s) => (picture ? readabilityBand(s.viewport.scale) : 2));
+  const band = useSettledScaleStore((s) => (picture ? readabilityBand(s.scale) : 2));
   const panning = useUiStore((s) => picture && s.panning);
   const snapshotUrl = useHtmlSnapshot(
     canvasId,

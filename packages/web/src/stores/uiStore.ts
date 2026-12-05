@@ -23,6 +23,7 @@ import type { Clipboard } from "../lib/clipboard.ts";
 import type { MenuEntry } from "../components/ContextMenu.tsx";
 import type { Guide, SpacingGuide } from "../lib/snap.ts";
 import type { Viewport } from "../lib/viewport.ts";
+import { useViewportStore } from "./viewportStore.ts";
 import { chooseMinimap, minimapShown, narrowNow, type MinimapFold } from "../lib/minimapfold.ts";
 import { readChatAt, type ChatAt } from "../lib/chatplace.ts";
 import { AUTO_ADVANCE_DEFAULT_S, autoAdvanceSeconds as clampAutoAdvance } from "../lib/presenting.ts";
@@ -846,8 +847,19 @@ export const useUiStore = create<UiStore>((set, get) => {
     followSessionId: null,
     // Every existing caller of setViewport is a user gesture (wheel, drag,
     // zoom buttons, a jump) — each one hands the camera back to the user.
-    setViewport: (viewport) => set({ viewport, followSessionId: null }),
-    followViewport: (viewport) => set({ viewport }),
+    // Camera ticks publish on `useViewportStore` so 250 ItemViews' `useUiStore`
+    // selectors stay completely silent during pan/zoom; `get().viewport` is
+    // updated in place for imperative readers.
+    setViewport: (viewport) => {
+      const cur = get();
+      cur.viewport = viewport;
+      useViewportStore.getState().setViewport(viewport);
+      if (cur.followSessionId !== null) set({ viewport, followSessionId: null });
+    },
+    followViewport: (viewport) => {
+      get().viewport = viewport;
+      useViewportStore.getState().setViewport(viewport);
+    },
     setFollow: (followSessionId) => set({ followSessionId }),
     select: (itemId) => set((s) => selectionSideEffects(s, itemId === null ? [] : [itemId])),
     setSelection: (itemIds) => set((s) => selectionSideEffects(s, itemIds)),

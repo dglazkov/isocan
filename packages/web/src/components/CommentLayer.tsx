@@ -27,6 +27,7 @@ import {
 
 import { sendEchoed, useCanvasStore } from "../stores/canvasStore.ts";
 import { useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 import { threadWorldPos, worldToScreen } from "../lib/viewport.ts";
 import { actorColorIn, useActorColors } from "../lib/colors.ts";
 import { mentionRoster } from "../lib/mentions.ts";
@@ -95,7 +96,7 @@ function OpenThreadPopover({
   canvasId: string;
   actor: Actor;
 }) {
-  const viewport = useUiStore((s) => s.viewport);
+  const viewport = useViewportStore((s) => s.viewport);
   return (
     <ThreadPopover
       thread={thread}
@@ -158,7 +159,7 @@ export function CommentLayer({ canvasId, actor }: { canvasId: string; actor: Act
   useEffect(() => {
     const root = pinsRef.current;
     if (!root) return;
-    const sync = (vp = useUiStore.getState().viewport) => {
+    const sync = (vp = useViewportStore.getState().viewport) => {
       const map = worldByIdRef.current;
       for (const el of root.children) {
         const btn = el as HTMLElement;
@@ -172,7 +173,7 @@ export function CommentLayer({ canvasId, actor }: { canvasId: string; actor: Act
       }
     };
     sync();
-    return useUiStore.subscribe((st, prev) => {
+    return useViewportStore.subscribe((st, prev) => {
       if (st.viewport === prev.viewport) return;
       sync(st.viewport);
     });
