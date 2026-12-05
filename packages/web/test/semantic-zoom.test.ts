@@ -92,7 +92,7 @@ describe("off costs nothing", () => {
     expect(item).toContain("const gist = textLegible ? null : gistEntry?.node;");
     expect(item).toMatch(/gist \?\? <span className="text-mark"/);
     // A group's or an area's card shows only where the zoom says its members cannot be read.
-    expect(item).toContain("zoomDecisions(item, width, height, s.viewport.scale, held, gistEntry?.px)");
+    expect(item).toContain("zoomDecisions(item, width, height, s.scale, held, gistEntry?.px)");
     expect(item).toContain("{gisted && gistEntry!.node}");
   });
 

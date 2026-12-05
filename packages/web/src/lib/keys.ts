@@ -26,23 +26,48 @@
  * Works on a plain object as well as a real element, so the rule can be tested
  * without a DOM.
  */
+/**
+ * Marks a surface (e.g. interactive terminal) that owns the entire keyboard
+ * while focused so canvas shortcuts stay silent (OS1 decision 0232 / `84a6d517`).
+ */
+export const KEYBOARD_ISOLATE_ATTR = "data-keyboard-isolate";
+
 interface KeyTarget {
   tagName?: string;
   isContentEditable?: boolean;
+  getAttribute?: (name: string) => string | null;
   closest?: (selector: string) => unknown;
 }
 
+/** True when `target` sits inside a `[data-keyboard-isolate]` surface. */
+export function isKeyboardIsolatedTarget(target: EventTarget | KeyTarget | null | undefined): boolean {
+  const el = target as KeyTarget | null | undefined;
+  return Boolean(el && typeof el.closest === "function" && el.closest(`[${KEYBOARD_ISOLATE_ATTR}]`) !== null);
+}
+
 const TYPING_TAGS = new Set(["INPUT", "TEXTAREA", "SELECT"]);
+const TYPING_ROLES = new Set(["combobox", "spinbutton"]);
+const MODAL_DIALOG_SELECTOR =
+  '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"]:not([aria-modal="false"]), dialog[open]';
 
 export function isTyping(target: EventTarget | KeyTarget | null | undefined): boolean {
   const el = target as KeyTarget | null | undefined;
   if (!el) return false;
   if (el.tagName && TYPING_TAGS.has(el.tagName.toUpperCase())) return true;
+  if (typeof el.getAttribute === "function") {
+    const role = el.getAttribute("role");
+    if (role && TYPING_ROLES.has(role)) return true;
+  }
   if (el.isContentEditable) return true;
-  // A click inside a rich-text editor lands on a child of the editable node,
-  // which is not itself editable — ask the ancestors too.
+  if (isKeyboardIsolatedTarget(el)) return true;
+  // A click inside a rich-text editor or modal dialog lands on a child node,
+  // which is not itself editable — ask the ancestors too (OS1 `84a6d517`, `deecdf94`).
   if (typeof el.closest === "function") {
-    return el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]') !== null;
+    return (
+      el.closest(
+        `input, textarea, select, [role="combobox"], [role="spinbutton"], [contenteditable=""], [contenteditable="true"], ${MODAL_DIALOG_SELECTOR}`,
+      ) !== null
+    );
   }
   return false;
 }

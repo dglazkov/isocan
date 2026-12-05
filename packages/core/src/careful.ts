@@ -351,3 +351,110 @@ export function isSiteGrantEligibleOrigin(origin: string): boolean {
   if (SITE_GRANT_INELIGIBLE_SUFFIXES.some((s) => host.endsWith(s))) return false;
   return true;
 }
+
+/** Normalized waiting-step tool call extracted for careful approval verification (OS1 `489f52dc`, `513829c9`). */
+export interface CarefulWaitingToolCall {
+  readonly name: string;
+  readonly toolCallId?: string;
+  readonly args: Record<string, unknown>;
+  /** True when inline `argumentsJson` failed to parse — callers MUST fail closed rather than treating args as `{}`. */
+  readonly malformed: boolean;
+}
+
+/**
+ * Extract a waiting step's tool name and arguments for careful-mode approval
+ * checks, surviving `TruncateStepMetadata` (OS1 `489f52dc`, `513829c9`):
+ * - prefers `metadata.modifiedToolCall` over `metadata.toolCall`
+ * - falls back to `step.generic.args`, typed `step.mcpTool`, or `step.readUrlContent`
+ * - always wraps bare `mcpTool` names as `call_mcp_tool` so empty server names fail closed
+ * - marks invalid inline `argumentsJson` as `malformed: true` instead of coercing to `{}`
+ */
+export function extractCarefulWaitingToolCall(step: Record<string, unknown> | null | undefined): CarefulWaitingToolCall | null {
+  if (!step || typeof step !== "object") return null;
+  const meta = (step["metadata"] as Record<string, unknown> | undefined) ?? {};
+  const modified = meta["modifiedToolCall"] as Record<string, unknown> | undefined;
+  const inline = meta["toolCall"] as Record<string, unknown> | undefined;
+  const primary = modified ?? inline;
+  const toolCallId =
+    (typeof primary?.["id"] === "string" && primary["id"]) ||
+    (typeof inline?.["id"] === "string" && inline["id"]) ||
+    undefined;
+
+  const parseJsonArgs = (raw: unknown): { args: Record<string, unknown>; malformed: boolean } | null => {
+    if (typeof raw !== "string") return null;
+    if (!raw.trim()) return null;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        return { args: parsed as Record<string, unknown>, malformed: false };
+      }
+      return { args: {}, malformed: true };
+    } catch {
+      return { args: {}, malformed: true };
+    }
+  };
+
+  const inlineName =
+    (typeof primary?.["name"] === "string" && primary["name"].trim()) ||
+    (typeof inline?.["name"] === "string" && inline["name"].trim()) ||
+    "";
+  const parsedInline =
+    parseJsonArgs(primary?.["argumentsJson"]) ??
+    parseJsonArgs(inline?.["argumentsJson"]);
+
+  if (parsedInline?.malformed) {
+    return {
+      name: inlineName || "unknown",
+      ...(toolCallId ? { toolCallId } : {}),
+      args: {},
+      malformed: true,
+    };
+  }
+
+  const mcpTool = step["mcpTool"] as Record<string, unknown> | undefined;
+  if (mcpTool && typeof mcpTool === "object") {
+    const serverName = typeof mcpTool["serverName"] === "string" ? mcpTool["serverName"].trim() : "";
+    const toolName = typeof mcpTool["toolName"] === "string" ? mcpTool["toolName"].trim() : inlineName;
+    const rawArgs =
+      (mcpTool["arguments"] && typeof mcpTool["arguments"] === "object" && !Array.isArray(mcpTool["arguments"])
+        ? (mcpTool["arguments"] as Record<string, unknown>)
+        : undefined) ??
+      parsedInline?.args ??
+      {};
+    return {
+      name: "call_mcp_tool",
+      ...(toolCallId ? { toolCallId } : {}),
+      args: {
+        ServerName: serverName,
+        ToolName: toolName,
+        Arguments: rawArgs,
+      },
+      malformed: false,
+    };
+  }
+
+  const readUrl = step["readUrlContent"] as Record<string, unknown> | undefined;
+  if (readUrl && typeof readUrl === "object") {
+    const url = typeof readUrl["url"] === "string" ? readUrl["url"] : "";
+    return {
+      name: inlineName || "read_url_content",
+      ...(toolCallId ? { toolCallId } : {}),
+      args: { ...(parsedInline?.args ?? {}), ...(url ? { Url: url } : {}) },
+      malformed: false,
+    };
+  }
+
+  const generic = step["generic"] as Record<string, unknown> | undefined;
+  const genericArgs =
+    generic && generic["args"] && typeof generic["args"] === "object" && !Array.isArray(generic["args"])
+      ? (generic["args"] as Record<string, unknown>)
+      : undefined;
+
+  if (!inlineName && !genericArgs) return null;
+  return {
+    name: inlineName || (typeof generic?.["name"] === "string" ? generic["name"] : "unknown"),
+    ...(toolCallId ? { toolCallId } : {}),
+    args: parsedInline?.args ?? genericArgs ?? {},
+    malformed: false,
+  };
+}

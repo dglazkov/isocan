@@ -14,8 +14,8 @@
  * limitations under the License.
  */
 
-import type { Actor, CanvasState, GroupAction, GroupAnchor, GroupPlacementPolicy } from "@isocan/core";
-import { captureGroupExpectations, groupPreviewBoxes, groupResizeBox, groupResizeMinimum, groupSelectionRoots, newOpId } from "@isocan/core";
+import type { Actor, CanvasState, GroupAction, GroupAnchor, GroupBox, GroupPlacementPolicy } from "@isocan/core";
+import { annotationsOf, captureGroupExpectations, groupPreviewBoxes, groupResizeBox, groupResizeMinimum, groupSelectionRoots, isGroupItem, newOpId } from "@isocan/core";
 import { sendEchoedResult, setNotice, useCanvasStore } from "../stores/canvasStore.ts";
 import { useUiStore } from "../stores/uiStore.ts";
 import { canEditNow } from "./capability.ts";
@@ -80,10 +80,26 @@ export function beginGroupGesture(itemIds: string[], onInterrupt?: () => void) {
     ui.setGuides([]);
   };
   useUiStore.getState().setGroupPreview({ id, boxes: new Map() });
+  // Fast path: when every dragged root is a top-level non-group item with no
+  // annotations riding on it and no drop destination is active, translating its
+  // box needs no full-canvas `resolveGroupOperation` + `applyGroupChange` clone.
+  const simpleTopLevel = roots.every((rid) => {
+    const it = canvas.items[rid];
+    return it !== undefined && !it.containerId && !isGroupItem(it) && annotationsOf(canvas, rid).length === 0;
+  });
   function preview(next: Transform): void {
     if (!active()) return;
     try {
-      const boxes = groupPreviewBoxes(start, next);
+      let boxes: Map<string, GroupBox>;
+      if (simpleTopLevel && next.kind === "transform" && "by" in next && next.containerId === undefined) {
+        boxes = new Map();
+        for (const rid of roots) {
+          const it = start.canvas.items[rid]!;
+          boxes.set(rid, { x: it.x + next.by.x, y: it.y + next.by.y, width: it.width, height: it.height });
+        }
+      } else {
+        boxes = groupPreviewBoxes(start, next);
+      }
       action = next;
       useUiStore.getState().setGroupPreview(lifted ? { id, boxes, lift: lifted } : { id, boxes });
     } catch (error) {

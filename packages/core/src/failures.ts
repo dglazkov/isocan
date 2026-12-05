@@ -551,3 +551,13 @@ export function goalStepLabel(
   if (opts.goalStatus?.toLowerCase() === "stopped") return "Stopped";
   return "Not attempted";
 }
+
+/**
+ * Scrub secrets and clamp a persisted or surfaced `lastError` string to a safe
+ * display length (OS1 `a06fce98`).
+ */
+export function clampLastError(raw: unknown, maxCodePoints = 240): string {
+  if (raw instanceof Error) return cleanDisplayLine(raw.message, maxCodePoints);
+  if (typeof raw === "string") return cleanDisplayLine(raw, maxCodePoints);
+  return "";
+}

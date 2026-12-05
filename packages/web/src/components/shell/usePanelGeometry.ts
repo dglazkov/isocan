@@ -185,6 +185,11 @@ export function usePanelGeometry(opts: UsePanelGeometryOptions): PanelGeometryHa
   const geometry = stored ?? clampPanelGeometry(defaults, { minWidth, maxWidth, minHeight, maxHeight, margin });
   const latestRef = useRef<PanelGeometry>(geometry);
   latestRef.current = geometry;
+  const captureCleanupRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => () => {
+    captureCleanupRef.current?.();
+  }, []);
 
   const startCapture = useCallback(
     (
@@ -220,7 +225,9 @@ export function usePanelGeometry(opts: UsePanelGeometryOptions): PanelGeometryHa
         setStored(clamped);
       };
 
+      captureCleanupRef.current?.();
       const onEnd = () => {
+        captureCleanupRef.current = null;
         try {
           target.releasePointerCapture?.(pointerId);
         } catch {
@@ -234,6 +241,12 @@ export function usePanelGeometry(opts: UsePanelGeometryOptions): PanelGeometryHa
         writePanelGeometry(storageKey, latestRef.current);
       };
 
+      captureCleanupRef.current = () => {
+        captureCleanupRef.current = null;
+        window.removeEventListener("pointermove", onMove);
+        window.removeEventListener("pointerup", onEnd);
+        window.removeEventListener("pointercancel", onEnd);
+      };
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", onEnd);
       window.addEventListener("pointercancel", onEnd);

@@ -21,7 +21,7 @@ import { Suspense, lazy, memo, useCallback, useContext, useEffect, useLayoutEffe
 import { CanvasActivation } from "../lib/canvasActivation.ts";
 import { pressSelection } from "../lib/press.ts";
 import { Markdown } from "../lib/markdown.tsx";
-import type { Actor, Item, ItemVersion, Neighbour } from "@isocan/core";
+import type { Actor, Item, ItemVersion, Neighbour, PresenceSession } from "@isocan/core";
 import {
   backingOf,
   isDesignSystem,
@@ -85,10 +85,12 @@ import { FrameAnchor, anchored, anchorFromMessage, nextSpot, type FrameSpot } fr
 import { fetchBlobText, peekBlobText, type TextLoad } from "../lib/blobtext.ts";
 const DesignSystemView = lazy(() => import("./DesignSystemView.tsx").then((module) => ({ default: module.DesignSystemView })));
 import { useUiStore } from "../stores/uiStore.ts";
+import { useItemGesture } from "../stores/gestureStore.ts";
+import { useSettledScaleStore } from "../stores/viewportStore.ts";
 import { useGistStore } from "../stores/gistStore.ts";
 import { publishDrag, sendEchoed, setNotice, useCanvasStore } from "../stores/canvasStore.ts";
 import { actorColorIn, useActorColors } from "../lib/colors.ts";
-import { snapBox, unionBox } from "../lib/snap.ts";
+import { prepareSnapTargets, snapBox, unionBox } from "../lib/snap.ts";
 import { COUNTER_SCALED_CSS, nameRoomCss, TEXT_MARK_CSS, UNDER_ROW_CSS, underSlotFor, Z_GIST, Z_ICON, Z_LEGIBLE, Z_MARK, Z_NAME, Z_ROOMY, Z_SPELL, zoomDecisions, type ZoomHeld } from "../lib/chrome.ts";
 import { useNavigate } from "react-router-dom";
 import { itemPath, nodeCapabilitiesFor, workbenchItemPath } from "@isocan/core";
@@ -109,7 +111,7 @@ import { ItemBoundary } from "./ItemBoundary.tsx";
 import { KindIcon } from "./KindIcon.tsx";
 import { Reactions } from "./Reactions.tsx";
 import { actorNameIn, sessionName, useActorNames } from "../lib/names.ts";
-import { useOnWall, useRoundMarks, useSprint, useVotesHiddenOn, voteMark } from "../lib/sprint.ts";
+import { useItemSprint } from "../lib/sprint.ts";
 import { useDismissOnOutside } from "../lib/dismiss.ts";
 import { beginGroupGesture } from "../lib/groupgestures.ts";
 import { DRAG_SLOP } from "../lib/gesture.ts";
@@ -238,41 +240,58 @@ function ItemViewInner({
   const nearWindow = observedNearWindow || inLookahead;
   const colors = useActorColors();
   const names = useActorNames();
-  // The curtain applies to the WALL — the Vote sheet's contents — and only
-  // there; a note on the Brief keeps its byline while a sketch hides its own.
-  const votesHidden = useVotesHiddenOn(item);
-  const { state: sprint } = useSprint();
-  const mark = voteMark(sprint);
-  // On the wall during a vote: where a dot may be placed.
-  const wall = useOnWall(item);
-  const onWall = mark !== null && wall;
-  // Every mark that draws as a dot here: the sprint's, and a module round's.
-  const roundMarks = useRoundMarks(item);
+  // Combined sprint/vote state: 2 store listeners per item instead of 7.
+  const { votesHidden, onWall, mark, roundMarks } = useItemSprint(item);
   const dotMarks = useMemo(
     () => (mark === null ? roundMarks : [mark, ...roundMarks.filter((m) => m !== mark)]),
     [mark, roundMarks],
   );
-  const selected = useUiStore((s) => s.selectedItemIds.includes(item.id));
-  const soleSelection = useUiStore(
-    (s) => s.selectedItemIds.length === 1 && s.selectedItemIds[0] === item.id,
-  );
-  const parentSelected = useUiStore(
-    (s) => Boolean(item.containerId && s.selectedItemIds.length === 1 && s.selectedItemIds[0] === item.containerId),
-  );
-  const drag = useUiStore((s) => (s.drag?.itemIds.includes(item.id) ? s.drag : null));
-  const makeRoom = useUiStore((s) => s.makeRoomOffsets?.get(item.id) ?? null);
-  // Held, not merely carried: see `DragState.lift` and `.item.lifted`.
-  const lifted = useUiStore((s) => !!(s.drag?.lift?.includes(item.id) || s.groupPreview?.lift?.includes(item.id) || s.holdLiftedId === item.id));
-  const resize = useUiStore((s) => (s.resize?.itemId === item.id ? s.resize : null));
-  const groupBox = useUiStore((s) => s.groupPreview?.boxes.get(item.id));
-  const dropTarget = useUiStore((s) => s.groupDropTargetId === item.id);
-  const dropOut = useUiStore((s) => s.groupDropOutId === item.id);
+  // Pack all per-item UI flags into ONE primitive bitmask selector so each
+  // ItemView registers 1 Zustand listener instead of 14.
+  const uiFlags = useUiStore((s) => {
+    const selLen = s.selectedItemIds.length;
+    const isSelected = selLen > 0 && s.selectedItemIds.includes(item.id);
+    const isSole = selLen === 1 && s.selectedItemIds[0] === item.id;
+    const isParentSel = Boolean(item.containerId && selLen === 1 && s.selectedItemIds[0] === item.containerId);
+    const isLifted = s.holdLiftedId === item.id;
+    const aimCode =
+      s.aim?.itemId === item.id ? 1 :
+      s.aim?.inside === item.id ? 2 :
+      item.containerId && s.aim?.among === item.containerId ? 3 : 0;
+    return (
+      (isSelected ? 1 : 0) |
+      (isSole ? 2 : 0) |
+      (isParentSel ? 4 : 0) |
+      (isLifted ? 8 : 0) |
+      (s.groupDropTargetId === item.id ? 16 : 0) |
+      (s.groupDropOutId === item.id ? 32 : 0) |
+      (s.enteredItemId === item.id ? 64 : 0) |
+      (s.renamingItemId === item.id ? 128 : 0) |
+      (s.peekedItemId === item.id ? 256 : 0) |
+      (s.commentMode ? 512 : 0) |
+      (s.hoveredItemId === item.id ? 1024 : 0) |
+      (s.selectedItemIds.length > 1 ? 2048 : 0) |
+      (aimCode << 12)
+    );
+  });
+  const selected = (uiFlags & 1) !== 0;
+  const soleSelection = (uiFlags & 2) !== 0;
+  const parentSelected = (uiFlags & 4) !== 0;
+  const holdLifted = (uiFlags & 8) !== 0;
+  const dropTarget = (uiFlags & 16) !== 0;
+  const dropOut = (uiFlags & 32) !== 0;
+  const entered = (uiFlags & 64) !== 0;
+  const renaming = (uiFlags & 128) !== 0;
+  const peeked = (uiFlags & 256) !== 0;
+  const commentMode = (uiFlags & 512) !== 0;
+  const hovered = (uiFlags & 1024) !== 0;
+  const manySelected = (uiFlags & 2048) !== 0;
+  const aimCode = (uiFlags >> 12) & 3;
   // What a press here would take (core `groupAim`), never CSS `:hover`.
-  const aimed = useUiStore((s) => s.aim?.itemId === item.id ? " hover-target" : s.aim?.inside === item.id ? " reach-inside" : item.containerId && s.aim?.among === item.containerId ? " reach-among" : "");
-  const entered = useUiStore((s) => s.enteredItemId === item.id);
-  const renaming = useUiStore((s) => s.renamingItemId === item.id);
-  const peeked = useUiStore((s) => s.peekedItemId === item.id);
-  const commentMode = useUiStore((s) => s.commentMode);
+  const aimed = aimCode === 1 ? " hover-target" : aimCode === 2 ? " reach-inside" : aimCode === 3 ? " reach-among" : "";
+
+  const { drag, makeRoom, resize, groupBox, lifted: gestureLifted } = useItemGesture(item.id);
+  const lifted = holdLifted || gestureLifted;
   const canEdit = useCanEdit();
   /**
    * **Arrival motion** (motion note, recommendation 2): an item that
@@ -284,10 +303,8 @@ function ItemViewInner({
    */
   const arrived = useRef(Date.now() - Date.parse(item.createdAt) < ARRIVAL_MS && item.createdBy.id !== actor.id);
   // A remote session holding this item shows as an outline in their color.
-  const remoteHolder = useCanvasStore((s) => {
-    const holder = s.sessions.find((session) => session.selection.includes(item.id));
-    return holder ? holder.actor.id : null;
-  });
+  // O(1) WeakMap index per sessions array so 250 items don't linear-scan on every 30Hz cursor move.
+  const remoteHolder = useCanvasStore((s) => selectionHolderByItem(s.sessions).get(item.id) ?? null);
   const worker = useWorkingSession(item.id);
   const seenVersion = useRef(item.currentVersionId);
   const [contentChanged, setContentChanged] = useState(false);
@@ -311,15 +328,36 @@ function ItemViewInner({
   const width = stackBox?.width ?? groupBox?.width ?? resize?.width ?? display.width;
   const height = stackBox?.height ?? groupBox?.height ?? resize?.height ?? display.height;
   const current = item.versions.find((v) => v.id === item.currentVersionId) ?? item.versions[0]!;
-  const inheritedFace = useCanvasStore((s) => {
-    if (item.properties[FACE_PROP]) return item.properties[FACE_PROP];
+  // Combine inheritedFace, noteSlideTitle, memberCount, and groupDepth into
+  // ONE primitive selector that short-circuits to "" for plain top-level items.
+  const isCanvasGroup = isGroupItem(item);
+  const noteTargetId = noteTarget(item);
+  const ownFace = item.properties[FACE_PROP] ?? null;
+  const itemMetaKey = useCanvasStore((s) => {
+    if (!item.containerId && !noteTargetId && !isCanvasGroup) return "";
     const c = shown(s);
-    if (!c || !item.containerId) return null;
-    for (const ancestor of groupAncestors(c, item.id)) {
-      if (ancestor.properties[FACE_PROP]) return ancestor.properties[FACE_PROP];
+    let face = ownFace;
+    if (!face && c && item.containerId) {
+      for (const ancestor of groupAncestors(c, item.id)) {
+        if (ancestor.properties[FACE_PROP]) { face = ancestor.properties[FACE_PROP]; break; }
+      }
     }
-    return null;
+    const slideTitle = noteTargetId ? (c?.items[noteTargetId]?.title ?? "a slide") : "";
+    const members = c && isCanvasGroup ? groupChildren(c, item.id).length : 0;
+    const depth = isCanvasGroup && c?.items[item.id] ? groupAncestors(c, item.id).length : 0;
+    return `${face ?? ""}\u0000${slideTitle}\u0000${members}\u0000${depth}`;
   });
+  let inheritedFace: string | null = ownFace;
+  let noteSlideTitle: string | null = null;
+  let memberCount = 0;
+  let groupDepth = 0;
+  if (itemMetaKey) {
+    const [f, st, mc, gd] = itemMetaKey.split("\u0000");
+    inheritedFace = f || null;
+    noteSlideTitle = st || null;
+    memberCount = Number(mc) || 0;
+    groupDepth = Number(gd) || 0;
+  }
   const activeFaceId = (inheritedFace as ItemFaceId | null) ?? activeFaceIdOf(item, current);
   const visual = visualFaceOf(current, activeFaceId);
   const stackDepth = Math.min(item.versions.length - 1, 2);
@@ -339,7 +377,7 @@ function ItemViewInner({
   // here: a text node's mark, or a group's or an area's card with its
   // members' type size, which the zoom turns into `Z_GIST`.
   const gistEntry = useGistStore((s) => s[item.id]);
-  const zoom = useUiStore((s) => zoomDecisions(item, width, height, s.viewport.scale, held, gistEntry?.px));
+  const zoom = useSettledScaleStore((s) => zoomDecisions(item, width, height, s.scale, held, gistEntry?.px));
   const roomy = (held.r = (zoom & Z_ROOMY) !== 0);
   // The members cannot be read: the summary card shows inside the frame, and
   // the frame rises over them (`.gisted`). Never for a stacked group's card.
@@ -367,24 +405,9 @@ function ItemViewInner({
    * — and `titleRoom` is in core, because it is geometry that is wrong in one
    * direction at one zoom level and a browser is a poor place to learn that.
    */
-  const hovered = useUiStore((st) => st.hoveredItemId === item.id);
-  /**
-   * **Many selected is the case that cannot reach; one is not.**
-   *
-   * The rule started as hover-only, and that made clicking a hovered item
-   * snap its name back to the card — the reach appearing and vanishing on the
-   * same pointer gesture. The reason to exclude selection was never selection
-   * itself, it was MANY: a marquee over nine items would have nine names
-   * reaching over each other. One selected item has exactly the same
-   * one-name-at-a-time property that makes hover safe.
-   *
-   * A boolean rather than the array, so this re-renders only when the
-   * selection crosses one-to-many, not on every click.
-   */
-  const manySelected = useUiStore((st) => st.selectedItemIds.length > 1);
   const mayReach = !renaming && !manySelected && (hovered || selected);
-  // The one or two items that may reach follow the raw scale; the rest do not.
-  const reachScale = useUiStore((st) => (mayReach ? st.viewport.scale : 1));
+  // The one or two items that may reach follow the settled scale; the rest do not.
+  const reachScale = useSettledScaleStore((st) => (mayReach ? st.scale : 1));
   const reach = useCanvasStore((st) => {
     if (!mayReach) return null;
     // The neighbours DRAWN beside it, which in the past are the past's.
@@ -460,7 +483,7 @@ function ItemViewInner({
   // frame in place of the words, in the same item, never a second one.
   const docId = source && current.mimeType === DOC_MIME ? googleDocId(source) : null;
   const liveDoc = useUiStore((s) => docId !== null && s.liveDocs.includes(item.id));
-  const setDocLive = useUiStore((s) => s.setDocLive);
+  const setDocLive = useUiStore.getState().setDocLive;
   // An HTML screen renders its own small WebP snapshot (`useHtmlSnapshot`)
   // when zoomed out — its small form IS the signal, like `picture` above, so
   // it keeps its preview while near the window and needs no `.kind-mark`.
@@ -486,22 +509,14 @@ function ItemViewInner({
   // node IS its words, so a card around them would be a card around a
   // sentence somebody typed onto a canvas.
   const isText = isTextItem(item);
-  // A speaker note names its slide on the canvas (core/slides.ts).
-  const noteTargetId = noteTarget(item);
-  const noteSlideTitle = useCanvasStore((s) => (noteTargetId ? (shown(s)?.items[noteTargetId]?.title ?? "a slide") : null));
   // Paper turns a caption into an object: see `core/textnode.ts`.
   const paper = isText ? paperOf(item) : null;
   // An area is a sheet things are placed ON: drawn behind everything, and
   // transparent to the pointer except for its title strip and handles, so a
   // tool used inside it still reaches the canvas. See `core/area.ts`.
-  const isCanvasGroup = isGroupItem(item);
   const isAreaItem = isArea(item) || isCanvasGroup;
   const displayedGroup = isCanvasGroup ? { ...item, x, y, width, height } : item;
   const groupContent = isCanvasGroup ? groupContentBox(displayedGroup) : null;
-  // Both of the canvas on screen — see `shown`. Only a sheet has members or
-  // a depth worth asking for, and nothing else reads them.
-  const memberCount = useCanvasStore((s) => { const c = shown(s); return c && isCanvasGroup ? groupChildren(c, item.id).length : 0; });
-  const groupDepth = useCanvasStore((s) => { const c = shown(s); return isCanvasGroup && c?.items[item.id] ? groupAncestors(c, item.id).length : 0; });
   // The scope you stand in, and every frame around it, is floor: its open
   // space takes a selection box. Any other frame's open space is the group.
   const floor = useUiStore((s) => {
@@ -746,6 +761,7 @@ function ItemViewInner({
     const capturedItems = semantic?.start.canvas.items;
     const capturedMoving = capturedItems ? unionBox(dragIds.map((id) => capturedItems[id]).filter((one) => one !== undefined)) : null;
     const capturedOthers = capturedItems ? Object.values(capturedItems).filter((other) => !draggingIds.has(other.id)) : null;
+    const preparedCapturedSnap = capturedOthers ? prepareSnapTargets(capturedOthers) : undefined;
     const makeRoomSession = !semantic && canvasNow
       ? createMakeRoomDragSession({
           movedIds: draggingIds,
@@ -759,15 +775,12 @@ function ItemViewInner({
 
     // The last move, so ⌘ or Alt going down or up under a still hand re-reads
     // the destination or make-room displacements at once.
-    let last: PointerEvent | null = null;
-    function onKey(ev: KeyboardEvent) {
-      if (last && moved && (ev.key === "Meta" || ev.key === "Control" || ev.key === "Alt")) {
-        onMove({ clientX: last.clientX, clientY: last.clientY, shiftKey: last.shiftKey, altKey: ev.altKey, metaKey: ev.metaKey, ctrlKey: ev.ctrlKey });
-      }
-    }
-    function onMove(ev: Pick<PointerEvent, "clientX" | "clientY" | "shiftKey" | "altKey" | "metaKey" | "ctrlKey">) {
+    type MoveSnapshot = Pick<PointerEvent, "clientX" | "clientY" | "shiftKey" | "altKey" | "metaKey" | "ctrlKey">;
+    let last: MoveSnapshot | null = null;
+    let pendingMove: MoveSnapshot | null = null;
+    let moveRaf = 0;
+    function applyMove(ev: MoveSnapshot) {
       const ui = useUiStore.getState();
-      if (ev instanceof PointerEvent) last = ev;
       if (semantic && !semantic.active()) return;
       const scale = ui.viewport.scale;
       if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < DRAG_SLOP) return;
@@ -792,7 +805,12 @@ function ItemViewInner({
       if (moving) {
         const others = capturedOthers ?? Object.values(items).filter((other) => !draggingIds.has(other.id));
         const threshold = (ev.shiftKey ? SNAP_PX_MAGNETIC : SNAP_PX) / scale;
-        const snap = snapBox({ ...moving, x: moving.x + dx, y: moving.y + dy }, others, threshold);
+        const snap = snapBox(
+          { ...moving, x: moving.x + dx, y: moving.y + dy },
+          others,
+          threshold,
+          preparedCapturedSnap && others === capturedOthers ? { prepared: preparedCapturedSnap } : undefined,
+        );
         dx += snap.dx;
         dy += snap.dy;
         ui.setGuides(snap.guides, snap.spacing);
@@ -815,7 +833,48 @@ function ItemViewInner({
       // Everyone else on the canvas sees it move (groups-by-hand phase 3).
       publishDrag(lift, dx, dy, destination);
     }
+    function flushPendingMove() {
+      if (moveRaf) {
+        cancelAnimationFrame(moveRaf);
+        moveRaf = 0;
+      }
+      if (pendingMove) {
+        const next = pendingMove;
+        pendingMove = null;
+        applyMove(next);
+      }
+    }
+    function onKey(ev: KeyboardEvent) {
+      if (last && moved && (ev.key === "Meta" || ev.key === "Control" || ev.key === "Alt")) {
+        pendingMove = null;
+        if (moveRaf) { cancelAnimationFrame(moveRaf); moveRaf = 0; }
+        applyMove({ clientX: last.clientX, clientY: last.clientY, shiftKey: last.shiftKey, altKey: ev.altKey, metaKey: ev.metaKey, ctrlKey: ev.ctrlKey });
+      }
+    }
+    function onMove(ev: PointerEvent) {
+      const snap: MoveSnapshot = {
+        clientX: ev.clientX,
+        clientY: ev.clientY,
+        shiftKey: ev.shiftKey,
+        altKey: ev.altKey,
+        metaKey: ev.metaKey,
+        ctrlKey: ev.ctrlKey,
+      };
+      last = snap;
+      // Coalesce high-frequency pointermove events to at most one snap + store
+      // update per animation frame.
+      pendingMove = snap;
+      if (!moveRaf) {
+        moveRaf = requestAnimationFrame(() => {
+          moveRaf = 0;
+          const next = pendingMove;
+          pendingMove = null;
+          if (next) applyMove(next);
+        });
+      }
+    }
     function onUp(ev: PointerEvent) {
+      flushPendingMove();
       window.clearTimeout(holdTimer);
       publishDrag();
       const state = useUiStore.getState();
@@ -1066,8 +1125,9 @@ function ItemViewInner({
       }
       style={{
         ...(isCanvasGroup && !stackBox && !gisted ? { zIndex: -10000 + groupDepth } : {}),
-        left: x,
-        top: y,
+        left: display.x,
+        top: display.y,
+        ...(x !== display.x || y !== display.y ? { translate: `${x - display.x}px ${y - display.y}px` } : {}),
         width,
         height,
         // The box in world units, for the chrome's CSS to size itself from
@@ -1484,7 +1544,7 @@ function ItemViewInner({
           gist ?? <span className="text-mark" style={{ fontSize: TEXT_MARK_CSS }}>
             {item.title}
           </span>
-        ) : !isText && !isInk && !picture && !/^(image|video)\//.test(visual.mimeType) && !(htmlScreen && nearWindow) && !entered && !(nearWindow && roomy) ? (
+        ) : !isText && !isInk && !picture && !/^(image|video)\//.test(visual.mimeType) && !((htmlScreen || visual.mimeType === "text/markdown" || visual.mimeType === "text/plain") && nearWindow) && !entered && !(nearWindow && roomy) ? (
           /**
            * Far away, or the tab is in the background: the box stays exactly
            * where it is and what it holds stands down.
@@ -1712,20 +1772,48 @@ function NameInput({ title, onDone }: { title: string; onDone: (next: string) =>
 
 const WORK_LINGER_MS = 2500;
 
+const selectionHolderCache = new WeakMap<readonly PresenceSession[], Map<string, string>>();
+function selectionHolderByItem(sessions: readonly PresenceSession[]): Map<string, string> {
+  let map = selectionHolderCache.get(sessions);
+  if (map) return map;
+  map = new Map();
+  for (const session of sessions) {
+    for (const id of session.selection) {
+      if (!map.has(id)) map.set(id, session.actor.id);
+    }
+  }
+  selectionHolderCache.set(sessions, map);
+  return map;
+}
+
+const workingSessionCache = new WeakMap<readonly PresenceSession[], Map<string, PresenceSession>>();
+function workingSessionByItem(sessions: readonly PresenceSession[]): Map<string, PresenceSession> {
+  let map = workingSessionCache.get(sessions);
+  if (map) return map;
+  map = new Map();
+  for (const candidate of sessions) {
+    if (
+      candidate.activity?.kind === "working" &&
+      "itemId" in candidate.activity &&
+      typeof candidate.activity.itemId === "string" &&
+      !map.has(candidate.activity.itemId)
+    ) {
+      map.set(candidate.activity.itemId, candidate);
+    }
+  }
+  workingSessionCache.set(sessions, map);
+  return map;
+}
+
 // The session working on this item, held through a short linger after the
 // flag clears: the daemon drops `activity` the moment an op lands, so a long
 // task would otherwise strobe work → op → work between edits.
 function useWorkingSession(
   itemId: string,
 ): { actorId: string; name: string; status: string | null } | null {
-  // Serialized to a scalar so remote cursor moves don't re-render every item.
+  // O(1) indexed lookup + scalar serialization so remote cursor moves don't scan or re-render every item.
   const live = useCanvasStore((s) => {
-    const session = s.sessions.find(
-      (candidate) =>
-        candidate.activity?.kind === "working" &&
-        "itemId" in candidate.activity &&
-        candidate.activity.itemId === itemId,
-    );
+    const session = workingSessionByItem(s.sessions).get(itemId);
     if (!session) return null;
     // `label` is a display OVERRIDE and it is usually absent — a session only
     // has one when somebody passed `--label`. Interpolating it straight into
@@ -2102,7 +2190,7 @@ function HtmlItemView({
   const warmAnchor = spot.carried ?? spot.reported ?? anchor;
   // Booleans and a band, never the raw zoom: a selector that returned the
   // scale would re-render every screen on every step of a zoom.
-  const band = useUiStore((s) => (picture ? readabilityBand(s.viewport.scale) : 2));
+  const band = useSettledScaleStore((s) => (picture ? readabilityBand(s.scale) : 2));
   const panning = useUiStore((s) => picture && s.panning);
   const snapshotUrl = useHtmlSnapshot(
     canvasId,

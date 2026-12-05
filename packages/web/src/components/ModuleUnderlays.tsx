@@ -26,6 +26,8 @@ import { CanvasActivation } from "../lib/canvasActivation.ts";
 import { useCanEdit } from "../lib/capability.ts";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { useUiStore } from "../stores/uiStore.ts";
+import { useGestureStore } from "../stores/gestureStore.ts";
+import { useSettledScaleStore } from "../stores/viewportStore.ts";
 import { currentCommands } from "../lib/commands.ts";
 import { fetchBlobText } from "../lib/blobtext.ts";
 
@@ -72,7 +74,7 @@ export function ModuleUnderlays({ canvasId, actor }: { canvasId: string; actor: 
   const past = useCanvasStore((s) => s.past !== null && s.past !== undefined);
   // Both kinds of live gesture, folded into the canvas the underlays are
   // handed (`previewedCanvas`): a groups canvas never sets `drag`.
-  const gesture = useUiStore((s) => s.drag ?? s.groupPreview);
+  const gesture = useGestureStore((s) => s.drag ?? s.groupPreview);
   const selection = useUiStore((s) => s.selectedItemIds);
   const canEdit = useCanEdit();
   const host = useMemo(() => lazyHost(canvasId, actor, canEdit), [canvasId, actor, canEdit]);
@@ -81,7 +83,7 @@ export function ModuleUnderlays({ canvasId, actor }: { canvasId: string; actor: 
   // A runtime module that arrived after first paint is a new underlay.
   useUiStore((s) => s.modulesGeneration);
   const held = useRef<{ e?: boolean }>({}).current;
-  const edgesVisible = useUiStore((s) => (held.e = edgesShownAtZoom(s.viewport.scale, held.e)));
+  const edgesVisible = useSettledScaleStore((s) => (held.e = edgesShownAtZoom(s.scale, held.e)));
   if (!canvas || !edgesVisible) return null;
   const previewed = previewedCanvas(presentedCanvas(canvas, presentation), gesture);
   const facts = {

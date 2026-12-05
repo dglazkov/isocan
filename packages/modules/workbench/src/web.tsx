@@ -101,6 +101,7 @@ export function TerminalCard({ item, blobHash, readText }: RendererFacts) {
     <div
       className="workbench-terminal-card"
       data-status={status}
+      data-keyboard-isolate="true"
       style={{
         display: "flex",
         flexDirection: "column",

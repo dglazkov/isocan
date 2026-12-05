@@ -338,8 +338,9 @@ async function main() {
   const env = { ...process.env, ISOCAN_HOME: home, ISOCAN_PORT: String(port), ISOCAN_CONTENT_PORT: String(port + 1), ISOCAN_SESSION_ID: `acme-frames-${port}`, ISOCAN_HARNESS: "test" };
   const run = (...args) => execFileSync(process.execPath, [cli, "--json", ...args], { cwd: home, env, encoding: "utf8", timeout: 60_000 });
   try {
-    run("identity", "--name", `Acme Frames ${port}`, "--session");
+    run("identity", "--home", "--name", `Acme Owner ${port}`);
     const created = JSON.parse(run("canvas", "new", "Acme frames"));
+    run("identity", "--name", `Acme Frames ${port}`, "--session");
     const canvasId = created.id ?? created.canvasId ?? created.project?.id;
     Object.assign(process.env, env);
     await import(path.join(root, "index.mjs"));

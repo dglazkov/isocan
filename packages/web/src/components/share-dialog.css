@@ -1,0 +1,50 @@
+/* ---------- ShareDialog ----------
+   Moved out of styles.css so ShareDialog's rules ship with its lazy chunk. */
+
+.share-popover { width: 340px; }
+.share-menu { display: flex; flex-direction: column; gap: 10px; }
+.share-head { font-size: 13px; font-weight: 600; }
+.share-address { display: flex; gap: 6px; }
+.share-address .text-input { flex: 1; min-width: 0; font-size: 12px; }
+.share-address .share-rung { flex: none; width: auto; }
+.share-link-row {
+  display: flex; align-items: flex-start; gap: 9px; width: 100%;
+  padding: 8px; border-radius: 8px; text-align: left;
+  background: var(--glass-chip); border: 1px solid var(--glass-border); color: var(--ink);
+}
+.share-link-row:hover:not(:disabled) { background: var(--glass-chip-hover); }
+.share-link-row:disabled { opacity: 0.6; cursor: default; }
+.share-switch {
+  flex: none; width: 30px; height: 18px; margin-top: 1px; border-radius: 9px;
+  background: var(--chip-line); position: relative; transition: background 120ms;
+}
+.share-switch.on { background: var(--accent); }
+.share-knob {
+  position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+  border-radius: 50%; background: var(--card); transition: transform 120ms;
+}
+.share-switch.on .share-knob { transform: translateX(12px); }
+.share-link-text { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.share-link-mode { display: flex; flex-wrap: nowrap; align-items: stretch; gap: 5px; padding-left: 8px; }
+.share-link-mode .btn {
+  display: block; flex: 1 1 auto; min-width: 0;
+  text-align: center; white-space: normal;
+  font-size: 12px; padding: 5px 8px;
+}
+.share-owner { margin: 0; font-size: 11.5px; color: var(--ink-muted); }
+.share-link-note { color: var(--ink-muted); font-size: 11.5px; line-height: 1.35; }
+.share-link-note .btn { margin-left: 4px; vertical-align: middle; }
+.share-deferred { color: var(--ink-soft); font-size: 11px; line-height: 1.35; }
+.share-roster { display: flex; flex-direction: column; gap: 3px; max-height: 168px; overflow-y: auto; }
+.share-roster-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; padding: 2px 0; }
+.share-roster-row .face-mark { width: 22px; height: 22px; font-size: 10px; border-width: 0; }
+.share-roster-row.away .face-mark { opacity: 0.55; }
+.share-roster-row.answerable .face-mark { opacity: 0.75; }
+.share-roster-row.answerable .share-roster-kind { color: var(--good); }
+.share-roster-row.enrolled .face-mark { opacity: 0.6; }
+.share-roster-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.share-roster-kind { color: var(--ink-soft); font-size: 11px; }
+.share-invited { flex-wrap: wrap; row-gap: 4px; }
+.share-invited .surface-what { flex: 1 1 100%; }
+.share-row-controls { display: flex; gap: 6px; margin-left: auto; align-items: center; }
+.share-row-controls .share-rung { width: auto; font-size: 12px; }

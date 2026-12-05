@@ -14,9 +14,10 @@
  * limitations under the License.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 import {
   edgeBeacons,
   formatDistance,
@@ -56,10 +57,53 @@ import { ItemThumb } from "./ItemThumb.tsx";
 const RIM: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 export function EdgeRadar({ canvasId }: { canvasId: string }) {
-  const items = useCanvasStore((s) => s.canvas?.items);
-  const viewport = useUiStore((s) => s.viewport);
+  // Throttle both viewport and items updates (~100ms trailing) so panning or
+  // receiving remote ops on a 250-item canvas never re-clusters off-screen
+  // beacons on every 16ms frame or WebSocket message.
+  const [snap, setSnap] = useState(() => ({
+    viewport: useViewportStore.getState().viewport,
+    items: useCanvasStore.getState().canvas?.items,
+  }));
   const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   const [hovered, setHovered] = useState<string | null>(null);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let last = 0;
+    const flush = () => {
+      last = performance.now();
+      const viewport = useViewportStore.getState().viewport;
+      const items = useCanvasStore.getState().canvas?.items;
+      setSnap((prev) => (prev.viewport === viewport && prev.items === items ? prev : { viewport, items }));
+    };
+    const schedule = () => {
+      const now = performance.now();
+      const wait = 100 - (now - last);
+      if (wait <= 0) {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+        flush();
+      } else if (timer === null) {
+        timer = setTimeout(() => {
+          timer = null;
+          flush();
+        }, wait);
+      }
+    };
+    const unsubUi = useViewportStore.subscribe((s, prev) => {
+      if (s.viewport !== prev.viewport) schedule();
+    });
+    const unsubCanvas = useCanvasStore.subscribe((s, prev) => {
+      if (s.canvas?.items !== prev.canvas?.items) schedule();
+    });
+    return () => {
+      unsubUi();
+      unsubCanvas();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     const onResize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
@@ -67,12 +111,12 @@ export function EdgeRadar({ canvasId }: { canvasId: string }) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  if (!items) return null;
-  const all = Object.values(items);
-  if (all.length === 0) return null;
-
+  const all = useMemo(() => (snap.items ? Object.values(snap.items) : []), [snap.items]);
   const insets: Insets = RIM;
-  const beacons = edgeBeacons(all, viewport, size.width, size.height, insets);
+  const beacons = useMemo(
+    () => (all.length === 0 ? [] : edgeBeacons(all, snap.viewport, size.width, size.height, insets)),
+    [all, snap.viewport, size.width, size.height, insets],
+  );
   if (beacons.length === 0) return null;
 
   return (

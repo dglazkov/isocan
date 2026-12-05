@@ -321,8 +321,12 @@ function moduleRounds(canvas: CanvasContents): VoteRound[] {
  * finished ones still say which marks are votes, so the heat map draws at the
  * bell and stays drawn.
  */
+const EMPTY_VOTE_ROUNDS: VoteRound[] = [];
+
 export function roundsOn(canvas: CanvasContents, item: Item): VoteRound[] {
-  return moduleRounds(canvas).filter((round) => {
+  const all = moduleRounds(canvas);
+  if (all.length === 0) return EMPTY_VOTE_ROUNDS;
+  return all.filter((round) => {
     const area = canvas.items[round.areaId];
     return area !== undefined && inCanvasScope(canvas, area, item);
   });

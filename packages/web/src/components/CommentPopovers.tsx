@@ -25,6 +25,7 @@ import { newThreadId, workedFor, shortcut } from "@isocan/core";
 
 import { sendEchoed, sendEchoedResult, useCanvasStore } from "../stores/canvasStore.ts";
 import { type PendingComment, useUiStore } from "../stores/uiStore.ts";
+import { useViewportStore } from "../stores/viewportStore.ts";
 import { worldToScreen } from "../lib/viewport.ts";
 import { useMentionRoster } from "../lib/mentions.ts";
 import { catapultToItem, useItemRefRoster } from "../lib/itemrefs.ts";
@@ -301,7 +302,7 @@ export function ComposePopover({
   embedded?: boolean;
   onSent?: () => void;
 }) {
-  const viewport = useUiStore((s) => s.viewport);
+  const viewport = useViewportStore((s) => s.viewport);
   const canvas = useCanvasStore((s) => s.past?.canvas ?? s.canvas);
   const { candidates, peers } = useMentionRoster(actor.id);
   const itemRoster = useItemRefRoster();

@@ -270,6 +270,11 @@ export function CanvasTools({ canvasId, actor }: { canvasId: string; actor: Acto
   const railRef = useRef<HTMLDivElement>(null);
   const [railPos, setRailPos] = useState<{ x: number; y: number } | null>(() => readToolRailPos());
 
+  const dragCleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => {
+    dragCleanupRef.current?.();
+  }, []);
+
   const onGripPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
     if (e.button !== 0) return;
     const rail = railRef.current;
@@ -294,7 +299,9 @@ export function CanvasTools({ canvasId, actor }: { canvasId: string; actor: Acto
       latest = clampToolRailPos(originX + (ev.clientX - startX), originY + (ev.clientY - startY), rect.width, rect.height);
       setRailPos(latest);
     };
+    dragCleanupRef.current?.();
     const onEnd = () => {
+      dragCleanupRef.current = null;
       try {
         target.releasePointerCapture?.(pointerId);
       } catch {
@@ -308,6 +315,12 @@ export function CanvasTools({ canvasId, actor }: { canvasId: string; actor: Acto
       } catch {
         // Ignore storage errors.
       }
+    };
+    dragCleanupRef.current = () => {
+      dragCleanupRef.current = null;
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onEnd);
+      window.removeEventListener("pointercancel", onEnd);
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onEnd);

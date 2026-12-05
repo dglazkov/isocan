@@ -32,6 +32,7 @@ import { describeGcertStatus, type GcertStatusInput } from "@isocan/core/failure
 import { postToMain } from "../../lib/mainthread.ts";
 import { chatHiddenNow, openPanel } from "../../lib/panels.ts";
 import { loadExperiments, modules } from "../../modules.ts";
+import { useShallow } from "zustand/react/shallow";
 import { useCanvasStore } from "../../stores/canvasStore.ts";
 import { useUiStore } from "../../stores/uiStore.ts";
 import {
@@ -46,8 +47,8 @@ const ModuleComposerControls = lazy(() =>
 /** Fold delay after idle or submit before collapsing to the 270×42 pill (OS1 ADR 0214). */
 export const PROMPT_FOLD_DELAY_MS = 3_000;
 
-/** Compact pill dimensions when folded (OS1 ADR 0214). */
-export const PROMPT_FOLDED_SIZE = { width: 270, height: 42 } as const;
+/** Compact pill dimensions when folded (OS1 ADR 0214 + `1ac79e35` 302px floor). */
+export const PROMPT_FOLDED_SIZE = { width: 302, height: 42 } as const;
 
 /** Expanded card width tiers in pixels (OS1 ADR 0214). */
 export const PROMPT_EXPANDED_WIDTHS = { compact: 480, wide: 640 } as const;
@@ -151,13 +152,24 @@ export function PromptPill({
   const foldTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const selectedIds = useUiStore((s) => s.selectedItemIds);
-  const canvasItems = useCanvasStore((s) => s.canvas?.items);
+  const selectedTitles = useCanvasStore(
+    useShallow((s) =>
+      selectedItems || selectedIds.length === 0
+        ? []
+        : selectedIds.map((id) => s.canvas?.items[id]?.title?.trim() || id),
+    ),
+  );
   // Subscribe to module & experiment changes so `composerOffered` updates live.
-  useUiStore((s) => s.modulesGeneration);
-  useUiStore((s) => s.experiments);
-  const composerOffered = modules()
-    .filter((m) => (m.composer ?? []).length > 0)
-    .map((m) => m.core.name);
+  const modulesGeneration = useUiStore((s) => s.modulesGeneration);
+  const experiments = useUiStore((s) => s.experiments);
+  const composerOffered = useMemo(
+    () =>
+      modules()
+        .filter((m) => (m.composer ?? []).length > 0)
+        .map((m) => m.core.name),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [modulesGeneration, experiments],
+  );
   const voiceActive = composerHolder !== null;
 
   useEffect(() => {
@@ -169,14 +181,14 @@ export function PromptPill({
   const chips = useMemo<PromptSelectionChip[]>(() => {
     const base =
       selectedItems ??
-      selectedIds.map((id) => ({
+      selectedIds.map((id, idx) => ({
         id,
-        title: canvasItems?.[id]?.title?.trim() || id,
+        title: selectedTitles[idx] ?? id,
       }));
     if (dismissedIds.length === 0) return [...base];
     const hidden = new Set(dismissedIds);
     return base.filter((chip) => !hidden.has(chip.id));
-  }, [selectedItems, selectedIds, canvasItems, dismissedIds]);
+  }, [selectedItems, selectedIds, selectedTitles, dismissedIds]);
 
   // Reset per-selection dismissals whenever the selection set changes.
   const selectionKey = (selectedItems ? selectedItems.map((c) => c.id) : selectedIds).join(",");
