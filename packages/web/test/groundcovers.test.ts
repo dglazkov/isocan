@@ -87,12 +87,14 @@ function decl(selector: string, prop: string): string | null {
 }
 
 describe("the ground covers the dot grid", () => {
-  it("draws the grid on the viewport itself", () => {
-    // The premise. If the dots ever move off `.canvas-viewport`'s own
-    // `background-image`, every claim below is about a different picture.
-    expect(decl(".canvas-viewport", "background-image")).toMatch(
+  it("draws the grid on the GPU-tiled grid layer behind the ground", () => {
+    expect(decl(".viewport-dot-grid", "background-image")).toMatch(
       /radial-gradient\(circle,\s*var\(--dot\)/,
     );
+    const gridIdx = viewportSrc.indexOf('className="viewport-dot-grid"');
+    const layerIdx = viewportSrc.indexOf("<CanvasThemeLayer");
+    expect(gridIdx).toBeGreaterThan(-1);
+    expect(layerIdx).toBeGreaterThan(gridIdx);
   });
 
   it("hangs every ground inside the viewport, after nothing that could cover it", () => {
@@ -137,7 +139,7 @@ describe("the ground covers the dot grid", () => {
     const carriers = rules()
       .filter((r) => /radial-gradient\(\s*circle,\s*var\(--dot/.test(r.body))
       .flatMap(selectorsOf);
-    expect(new Set(carriers)).toEqual(new Set([".canvas-viewport", ".cursor-glow"]));
+    expect(new Set(carriers)).toEqual(new Set([".viewport-dot-grid", ".cursor-glow"]));
   });
 
   it("keeps `.themed` turning the grid off for a ground that travels", () => {

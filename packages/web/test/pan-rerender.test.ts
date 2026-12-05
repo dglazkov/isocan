@@ -105,8 +105,9 @@ describe("panning the canvas", () => {
     // And the camera did move: the world and the grid under it follow the viewport.
     const world = host.querySelector<HTMLElement>(".world")!;
     expect(world.style.transform).toBe("translate(330px, -210px) scale(1)");
-    const ground = host.querySelector<HTMLElement>(".canvas-viewport")!;
-    expect(ground.style.backgroundPosition).toBe("330px -210px");
+    const gridEl = host.querySelector<HTMLElement>(".viewport-dot-grid")!;
+    // 330 % 22 === 0, ((-210 % 22) + 22) % 22 === 10
+    expect(gridEl.style.transform).toBe("translate3d(0px, 10px, 0)");
   });
 
   it("still paints sheets under what sits on them, the outer sheet under the inner", () => {

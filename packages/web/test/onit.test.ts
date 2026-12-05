@@ -103,7 +103,7 @@ describe("the thread stops implying an answer is coming", () => {
     // The one place in the thread that says something is wrong earns a colour;
     // everything else here is deliberately quiet.
     expect(onit).toContain("overdue");
-    const css = readFileSync(fileURLToPath(new URL("../src/styles.css", import.meta.url)), "utf8");
+    const css = readFileSync(fileURLToPath(new URL("../src/components/main-thread.css", import.meta.url)), "utf8");
     expect(css).toContain(".onit.waiting.overdue");
   });
 });

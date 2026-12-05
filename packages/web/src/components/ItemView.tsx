@@ -21,7 +21,7 @@ import { Suspense, lazy, memo, useCallback, useContext, useEffect, useLayoutEffe
 import { CanvasActivation } from "../lib/canvasActivation.ts";
 import { pressSelection } from "../lib/press.ts";
 import { Markdown } from "../lib/markdown.tsx";
-import type { Actor, Item, ItemVersion, Neighbour } from "@isocan/core";
+import type { Actor, Item, ItemVersion, Neighbour, PresenceSession } from "@isocan/core";
 import {
   backingOf,
   isDesignSystem,

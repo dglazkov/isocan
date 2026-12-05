@@ -1274,10 +1274,83 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
     : [], [canvas, presentation, held]);
   useViewportLookahead(canvasId, items, ref);
 
+  // Imperative off-screen item virtualization (content-visibility: hidden) for
+  // large boards (>40 items). Keeps a generous 1x-viewport overscan buffer so
+  // items approaching the screen are already live (zero blank/flicker frames)
+  // and only re-culls when the camera moves >35% of a viewport or zooms >15%.
+  const worldRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const worldEl = worldRef.current;
+    if (!worldEl) return;
+    if (items.length <= 40) {
+      for (const el of worldEl.querySelectorAll<HTMLElement>(":scope > [data-item-id]")) {
+        if (el.style.contentVisibility) el.style.contentVisibility = "";
+      }
+      return;
+    }
+
+    const byId = new Map<string, (typeof items)[number]>();
+    for (const item of items) byId.set(item.id, item);
+
+    let lastTx = Number.NaN;
+    let lastTy = Number.NaN;
+    let lastScale = Number.NaN;
+
+    const cull = (vp: Viewport, force: boolean) => {
+      const vw = window.innerWidth || 1440;
+      const vh = window.innerHeight || 900;
+      const s = Math.max(vp.scale, 0.01);
+      if (
+        !force &&
+        Number.isFinite(lastTx) &&
+        Math.abs(vp.tx - lastTx) < vw * 0.35 &&
+        Math.abs(vp.ty - lastTy) < vh * 0.35 &&
+        Math.abs(s - lastScale) / Math.max(lastScale, 0.01) < 0.15
+      ) {
+        return;
+      }
+      lastTx = vp.tx;
+      lastTy = vp.ty;
+      lastScale = s;
+
+      const overscanX = vw / s;
+      const overscanY = vh / s;
+      const minX = -vp.tx / s - overscanX;
+      const minY = -vp.ty / s - overscanY;
+      const maxX = (vw - vp.tx) / s + overscanX;
+      const maxY = (vh - vp.ty) / s + overscanY;
+      const selected = new Set(useUiStore.getState().selectedItemIds);
+
+      for (const el of worldEl.querySelectorAll<HTMLElement>(":scope > [data-item-id]")) {
+        const id = el.dataset.itemId;
+        if (!id) continue;
+        const item = byId.get(id);
+        if (!item || selected.has(id) || isArea(item) || isGroupItem(item)) {
+          if (el.style.contentVisibility) el.style.contentVisibility = "";
+          continue;
+        }
+        const off =
+          item.x + item.width < minX ||
+          item.x > maxX ||
+          item.y + item.height < minY ||
+          item.y > maxY;
+        const want = off ? "hidden" : "";
+        if (el.style.contentVisibility !== want) {
+          el.style.contentVisibility = want;
+        }
+      }
+    };
+
+    cull(useUiStore.getState().viewport, true);
+    return useUiStore.subscribe((st, prev) => {
+      if (st.viewport === prev.viewport && st.selectedItemIds === prev.selectedItemIds) return;
+      cull(st.viewport, st.selectedItemIds !== prev.selectedItemIds);
+    });
+  }, [items]);
+
   return (
-    <Follows
+    <div
       ref={ref}
-      paint={grid}
       data-current-node={currentNode}
       className={`canvas-viewport${isPlace ? " themed" : ""}${panning ? " panning" : ""}${commentMode ? " comment-mode" : ""}${stamp ? " stamping" : ""}${activeTool === "hand" ? " hand" : ""}${activeTool === "zoom" ? " zoom" : ""}${activeTool === "pen" ? " pen" : ""}${activeTool === "text" ? " text-tool" : ""}${
         activeTool === "select" && !commentMode ? " own-cursor-on" : ""
@@ -1340,6 +1413,9 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
       }}
       onDrop={onDrop}
     >
+      {/* GPU-composited tiled dot grid sits behind any themed ground and
+          translates modulo pitch via translate3d for zero-repaint panning. */}
+      {!isPlace && <Follows className="viewport-dot-grid" aria-hidden="true" paint={dotGrid} />}
       {/* Under everything, including the glow: the ground is the thing the
           canvas stands on, not something drawn over it (#195). */}
       {themed && (
@@ -1348,7 +1424,7 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
         </Suspense>
       )}
       <CursorGlow />
-      <Follows paint={world} className={`world${railPanning ? " rail-panning" : ""}${inPast ? " in-past" : ""}`}>
+      <Follows ref={worldRef} paint={world} className={`world${railPanning ? " rail-panning" : ""}${inPast ? " in-past" : ""}`}>
         {/* Before the items, so a line passes UNDER the nodes it joins — a
             map node is chromeless text, and a line over it strikes through
             the words. */}
@@ -1389,7 +1465,7 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
           />
         </Suspense>
       )}
-    </Follows>
+    </div>
   );
 }
 
@@ -1444,11 +1520,19 @@ const Follows = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement> & { pa
   return <div ref={setRef} {...rest} />;
 });
 
-const grid: ViewportPainter = (el, viewport, prevScale) => {
-  el.style.backgroundPosition = `${viewport.tx}px ${viewport.ty}px`;
+const dotGrid: ViewportPainter = (el, viewport, prevScale) => {
+  const pitch = Math.max(4, 22 * viewport.scale);
   if (prevScale !== viewport.scale) {
-    el.style.backgroundSize = `${22 * viewport.scale}px ${22 * viewport.scale}px`;
+    el.style.backgroundSize = `${pitch}px ${pitch}px`;
+    const pad = `${-pitch}px`;
+    el.style.top = pad;
+    el.style.left = pad;
+    el.style.right = pad;
+    el.style.bottom = pad;
   }
+  const ox = ((viewport.tx % pitch) + pitch) % pitch;
+  const oy = ((viewport.ty % pitch) + pitch) % pitch;
+  el.style.transform = `translate3d(${ox}px, ${oy}px, 0)`;
 };
 
 const world: ViewportPainter = (el, viewport, prevScale) => {

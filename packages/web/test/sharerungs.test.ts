@@ -21,7 +21,7 @@ import { describe, expect, it } from "vitest";
 import { capabilityWord } from "@isocan/core";
 
 const src = fileURLToPath(new URL("../src", import.meta.url));
-const css = readFileSync(path.join(src, "styles.css"), "utf8");
+const css = readFileSync(path.join(src, "components", "share-dialog.css"), "utf8");
 
 function rule(selector: string): string {
   const at = css.indexOf(selector);

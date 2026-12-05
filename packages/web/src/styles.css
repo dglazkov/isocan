@@ -1068,11 +1068,21 @@ img { height: auto; }
 .canvas-viewport {
   position: absolute; inset: 0;
   background: var(--ground);
-  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1px);
   touch-action: none;
   overflow: hidden;
   cursor: default;
 }
+/* GPU-composited tiled dot grid: translates modulo pitch via translate3d so
+   panning blits a cached layer with zero background-position CPU repaints. */
+.viewport-dot-grid {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1px);
+  will-change: transform;
+  contain: strict;
+}
+.canvas-viewport.themed .viewport-dot-grid { display: none; }
 .canvas-viewport.hand { cursor: grab; }
 .canvas-viewport.panning:active { cursor: grabbing; }
 .canvas-viewport.panning .world { pointer-events: none; }
@@ -1758,7 +1768,7 @@ img { height: auto; }
   flex: 0 1 auto; min-width: 0; cursor: text;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.item-content { flex: 1; overflow: hidden; position: relative; border-radius: calc(var(--radius) - 1px); }
+.item-content { flex: 1; overflow: hidden; position: relative; border-radius: calc(var(--radius) - 1px); contain: layout style paint; }
 .item-content.inert { pointer-events: none; user-select: none; -webkit-user-select: none; }
 
 /* version stack plies (the 0.5D)
