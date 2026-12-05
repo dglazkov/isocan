@@ -462,12 +462,16 @@ offered as a proposal. It never becomes the governing system by itself.
   <source> <file>`. That needs a source item, a `kind:ref` cite (there is no
   URL kind yet) and a why, and is capped at five open proposals per agent.
   Keep is `choose`: it folds the proposal in as the next version of its
-  source. Beneath the governing DESIGN.md, a Keep therefore makes it govern
-  that scope, as the person's own one-undo act. Compare opens the two side by
+  source. Beneath the target scope's own DESIGN.md, a Keep therefore makes it
+  govern that scope, as the person's own one-undo act. `choose` has no scope
+  isolation, so the source must be the system owned by exactly that scope:
+  beneath an inherited system (an ancestor's or the canvas's), a Keep would
+  version it and change every scope it governs. Compare opens the two side by
   side. Delete trashes the proposal and sends its author a `deleted` comment.
   The author's `isocan taste` line writes the taste note; the Delete alone
-  does not. Open: the first system has no DESIGN.md to propose beneath, and
-  the research below warns against `choose` onto a brief.
+  does not. Open: a scope with no DESIGN.md of its own (the first system, or
+  one that only inherits) has nothing safe to propose beneath, and the
+  research below warns against `choose` onto a brief.
 - **Measured apart from inferred.** Tokens come from computed styles. Rationale
   is inference and goes in a `design direction` with `stage: provisional`,
   saying so in its words. The direction record has no "inferred" field;
