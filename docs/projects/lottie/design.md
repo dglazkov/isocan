@@ -57,3 +57,14 @@ Every web studio action has an exact terminal counterpart in `packages/modules/l
 - `isocan lottie marker <item> [--add <name:frame:duration>] [--rm <name>]` — list, add, or remove named state markers.
 - `isocan lottie lint <item> [--target web-svg|thorvg|ios|android]` — audit cross-platform compatibility and peak frame complexity.
 - `isocan lottie poster <item> [--frame <n>] [--set-poster <n>]` — render deterministic SVG for any frame or record `lottiePosterFrame`.
+
+## 7. Planned: Lottie as one motion option (not built)
+
+[Motion phase 4](../motion/phases.md) (#1975, NOT STARTED) plans that asking
+for motion fans out to several engines, each publishing an option. Lottie
+would be one of them, beside isocan's own recipes, HyperFrames, GSAP and CSS,
+declaring its license and determinism (this module's playback is deterministic
+SVG). Its colour binding to DESIGN.md (§5) is the precedent for the planned
+motion tokens: durations and easings an option would take from the design
+system. A Lottie option is its own item kind, not a motion item, which that
+phase has to settle before `choose` can converge the options.

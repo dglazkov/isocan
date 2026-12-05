@@ -305,6 +305,11 @@ That parity is a house rule with a test behind it: see AGENTS.md.
   DESIGN.md for **Use as design system** — the canvas's, or **this group's**
   inside a group — and **Stop using** on one that governs — the op `isocan design use`
   sends; `design set`, `import` and `use` say what the system now governs.
+  *Planned, not yet built:* a `design extract` verb that reads the measured
+  system (colour, type, spacing, radius) from two or three reference sites,
+  never their logos, copy or images, through `design import --dry-run`, and
+  offers it as a proposal you Keep, Compare or Delete (design-partner phase 8
+  in [its plan](docs/projects/design-partner/phases.md)).
 - **Useful alternatives and durable choices**: agents publish exact working
   wireframes or visual directions with a recommendation and tradeoffs. Try each,
   choose, delegate or ask for more or a specific combination. Adopting a choice

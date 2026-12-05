@@ -2142,6 +2142,11 @@ import error but the part of a design system that lives in a house's head
 rather than in its stylesheet, and those are the first things worth writing
 down.
 
+**Planned, not in this build:** a `design extract` subcommand that measures a
+direction from reference sites (#1974, design-partner phase 8). It does not
+exist yet, so do not run it or tell a person it is there. `design import`
+reads a local file, never a URL.
+
 ## Making an image
 
 Several commands ask for pictures — an app icon, a marketing screenshot, a
