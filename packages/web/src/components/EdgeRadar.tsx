@@ -56,18 +56,26 @@ import { ItemThumb } from "./ItemThumb.tsx";
 const RIM: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 export function EdgeRadar({ canvasId }: { canvasId: string }) {
-  const items = useCanvasStore((s) => s.canvas?.items);
-  // Throttle viewport updates (~100ms trailing) so panning a 250-item canvas
-  // never re-clusters off-screen beacons on every 16ms frame.
-  const [viewport, setViewport] = useState(() => useUiStore.getState().viewport);
+  // Throttle both viewport and items updates (~100ms trailing) so panning or
+  // receiving remote ops on a 250-item canvas never re-clusters off-screen
+  // beacons on every 16ms frame or WebSocket message.
+  const [snap, setSnap] = useState(() => ({
+    viewport: useUiStore.getState().viewport,
+    items: useCanvasStore.getState().canvas?.items,
+  }));
   const [size, setSize] = useState(() => ({ width: window.innerWidth, height: window.innerHeight }));
   const [hovered, setHovered] = useState<string | null>(null);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let last = 0;
-    const unsub = useUiStore.subscribe((s, prev) => {
-      if (s.viewport === prev.viewport) return;
+    const flush = () => {
+      last = performance.now();
+      const viewport = useUiStore.getState().viewport;
+      const items = useCanvasStore.getState().canvas?.items;
+      setSnap((prev) => (prev.viewport === viewport && prev.items === items ? prev : { viewport, items }));
+    };
+    const schedule = () => {
       const now = performance.now();
       const wait = 100 - (now - last);
       if (wait <= 0) {
@@ -75,18 +83,23 @@ export function EdgeRadar({ canvasId }: { canvasId: string }) {
           clearTimeout(timer);
           timer = null;
         }
-        last = now;
-        setViewport(s.viewport);
+        flush();
       } else if (timer === null) {
         timer = setTimeout(() => {
           timer = null;
-          last = performance.now();
-          setViewport(useUiStore.getState().viewport);
+          flush();
         }, wait);
       }
+    };
+    const unsubUi = useUiStore.subscribe((s, prev) => {
+      if (s.viewport !== prev.viewport) schedule();
+    });
+    const unsubCanvas = useCanvasStore.subscribe((s, prev) => {
+      if (s.canvas?.items !== prev.canvas?.items) schedule();
     });
     return () => {
-      unsub();
+      unsubUi();
+      unsubCanvas();
       if (timer !== null) clearTimeout(timer);
     };
   }, []);
@@ -97,11 +110,11 @@ export function EdgeRadar({ canvasId }: { canvasId: string }) {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const all = useMemo(() => (items ? Object.values(items) : []), [items]);
+  const all = useMemo(() => (snap.items ? Object.values(snap.items) : []), [snap.items]);
   const insets: Insets = RIM;
   const beacons = useMemo(
-    () => (all.length === 0 ? [] : edgeBeacons(all, viewport, size.width, size.height, insets)),
-    [all, viewport, size.width, size.height, insets],
+    () => (all.length === 0 ? [] : edgeBeacons(all, snap.viewport, size.width, size.height, insets)),
+    [all, snap.viewport, size.width, size.height, insets],
   );
   if (beacons.length === 0) return null;
 

@@ -23,9 +23,47 @@ import { useShallow } from "zustand/react/shallow";
 import { memo, useEffect, useId, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { actorColor, textAttention, TEXT_ATTENTION_MS } from "@isocan/core";
-import type { TextAttention } from "@isocan/core";
+import type { CommentThread, PresenceSession, TextAttention } from "@isocan/core";
 import { publishTextSelection, sendEchoed, useCanvasStore } from "../stores/canvasStore.ts";
 import { rangeFromText, rangeToText } from "./text-range.ts";
+
+const EMPTY_THREADS: readonly CommentThread[] = [];
+const EMPTY_SESSIONS: readonly PresenceSession[] = [];
+
+const textThreadsByItemCache = new WeakMap<Record<string, CommentThread>, Map<string, CommentThread[]>>();
+function textThreadsForItem(threads: Record<string, CommentThread> | undefined, itemId: string): readonly CommentThread[] {
+  if (!threads) return EMPTY_THREADS;
+  let index = textThreadsByItemCache.get(threads);
+  if (!index) {
+    index = new Map();
+    for (const t of Object.values(threads)) {
+      if (!t.anchorItemId || !t.textAnchor) continue;
+      let list = index.get(t.anchorItemId);
+      if (!list) { list = []; index.set(t.anchorItemId, list); }
+      list.push(t);
+    }
+    textThreadsByItemCache.set(threads, index);
+  }
+  return index.get(itemId) ?? EMPTY_THREADS;
+}
+
+const textSessionsByItemCache = new WeakMap<readonly PresenceSession[], Map<string, PresenceSession[]>>();
+function textSessionsForItem(sessions: readonly PresenceSession[], itemId: string): readonly PresenceSession[] {
+  if (sessions.length === 0) return EMPTY_SESSIONS;
+  let index = textSessionsByItemCache.get(sessions);
+  if (!index) {
+    index = new Map();
+    for (const session of sessions) {
+      const target = session.textSelection?.itemId;
+      if (!target) continue;
+      let list = index.get(target);
+      if (!list) { list = []; index.set(target, list); }
+      list.push(session);
+    }
+    textSessionsByItemCache.set(sessions, index);
+  }
+  return index.get(itemId) ?? EMPTY_SESSIONS;
+}
 
 /** Representation identity is supplied only for saved, addressable content.
  * Draft previews and Chat deliberately cannot publish document selections. */
@@ -37,9 +75,9 @@ export const TextAttentionView = memo(function TextAttentionView({ document: doc
   const root = useRef<HTMLDivElement>(null);
   const canEdit = useCanEdit();
   const opened = useUiStore(s => s.openThreadId);
-  const threads = useCanvasStore(useShallow(s => Object.values(s.canvas?.threads ?? {}).filter(t => t.anchorItemId === doc.itemId && t.textAnchor)));
+  const threads = useCanvasStore(s => textThreadsForItem(s.canvas?.threads, doc.itemId));
   const [localRange, setLocalRange] = useState<{ start: number; end: number } | null>(null);
-  const sessions = useCanvasStore(useShallow(s => s.sessions.filter(session => session.textSelection?.itemId === doc.itemId)));
+  const sessions = useCanvasStore(s => textSessionsForItem(s.sessions, doc.itemId));
   const colors = useCanvasStore(useShallow(s => s.actorColors));
   const key = useId().replace(/[^a-zA-Z0-9]/g, "");
   const [now, setNow] = useState(Date.now);

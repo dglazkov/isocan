@@ -397,7 +397,10 @@ export function useRoundMarks(item: Item): readonly string[] {
   // the canvas-wide re-render `useVotesHiddenOn` above describes.
   return useCanvasStore(
     useShallow((s) => {
-      const marks = s.canvas ? [...new Set(roundsOn(s.canvas, item).flatMap((round) => round.marks))] : EMPTY_MARKS;
+      if (!s.canvas) return EMPTY_MARKS;
+      const rounds = roundsOn(s.canvas, item);
+      if (rounds.length === 0) return EMPTY_MARKS;
+      const marks = [...new Set(rounds.flatMap((round) => round.marks))];
       return marks.length ? marks : EMPTY_MARKS;
     }),
   );

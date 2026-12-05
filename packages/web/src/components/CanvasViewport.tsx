@@ -1278,25 +1278,34 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
   // large boards (>40 items). Keeps a generous 1x-viewport overscan buffer so
   // items approaching the screen are already live (zero blank/flicker frames)
   // and only re-culls when the camera moves >35% of a viewport or zooms >15%.
+  // Subscribes once and reads `itemsRef` so individual remote ops never tear
+  // down the subscription or synchronously scan 250 DOM nodes per WS message.
   const worldRef = useRef<HTMLDivElement | null>(null);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const cullNowRef = useRef<((force: boolean) => void) | null>(null);
+
   useEffect(() => {
     const worldEl = worldRef.current;
     if (!worldEl) return;
-    if (items.length <= 40) {
-      for (const el of worldEl.querySelectorAll<HTMLElement>(":scope > [data-item-id]")) {
-        if (el.style.contentVisibility) el.style.contentVisibility = "";
-      }
-      return;
-    }
-
-    const byId = new Map<string, (typeof items)[number]>();
-    for (const item of items) byId.set(item.id, item);
 
     let lastTx = Number.NaN;
     let lastTy = Number.NaN;
     let lastScale = Number.NaN;
+    let wasCulled = false;
 
     const cull = (vp: Viewport, force: boolean) => {
+      const curItems = itemsRef.current;
+      if (curItems.length <= 40) {
+        if (wasCulled) {
+          wasCulled = false;
+          for (const el of worldEl.querySelectorAll<HTMLElement>(":scope > [data-item-id]")) {
+            if (el.style.contentVisibility) el.style.contentVisibility = "";
+          }
+        }
+        return;
+      }
+
       const vw = window.innerWidth || 1440;
       const vh = window.innerHeight || 900;
       const s = Math.max(vp.scale, 0.01);
@@ -1312,6 +1321,10 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
       lastTx = vp.tx;
       lastTy = vp.ty;
       lastScale = s;
+      wasCulled = true;
+
+      const byId = new Map<string, (typeof curItems)[number]>();
+      for (const item of curItems) byId.set(item.id, item);
 
       const overscanX = vw / s;
       const overscanY = vh / s;
@@ -1341,11 +1354,23 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
       }
     };
 
+    cullNowRef.current = (force: boolean) => cull(useUiStore.getState().viewport, force);
     cull(useUiStore.getState().viewport, true);
-    return useUiStore.subscribe((st, prev) => {
+    const unsub = useUiStore.subscribe((st, prev) => {
       if (st.viewport === prev.viewport && st.selectedItemIds === prev.selectedItemIds) return;
       cull(st.viewport, st.selectedItemIds !== prev.selectedItemIds);
     });
+    return () => {
+      cullNowRef.current = null;
+      unsub();
+    };
+  }, []);
+
+  // Re-cull at most once per 150ms when the item set changes (e.g. initial load
+  // or burst of remote ops) instead of synchronously per WS message.
+  useEffect(() => {
+    const timer = setTimeout(() => cullNowRef.current?.(true), 150);
+    return () => clearTimeout(timer);
   }, [items]);
 
   return (
