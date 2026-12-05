@@ -80,7 +80,7 @@ beforeAll(async () => {
   actor = (
     await client.sendOp(null, { id: "", name: "Acme Builder" }, {
       type: "actor.claim",
-      sessionKey: "test:cli-agent-semantics",
+      sessionKey: "home:cli-agent-semantics",
       name: "Acme Builder",
     })
   ).envelope.actor;

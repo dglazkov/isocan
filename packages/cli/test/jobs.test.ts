@@ -91,7 +91,7 @@ beforeAll(async () => {
   client = new DaemonRoutes(`http://127.0.0.1:${port}`, badges);
   const claimed = await client.sendOp(null, { id: "", name: "Acme CLI" }, {
     type: "actor.claim",
-    sessionKey: "test:cli-jobs",
+    sessionKey: "home:cli-jobs",
     name: "Acme CLI",
   });
   actor = claimed.envelope.actor;

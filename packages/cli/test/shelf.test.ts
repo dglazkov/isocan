@@ -64,6 +64,10 @@ beforeEach(async () => {
   homeStore = await fs.mkdtemp(path.join(os.tmpdir(), "isocan-away-home-"));
   machine = await fs.mkdtemp(path.join(os.tmpdir(), "isocan-away-machine-"));
   work = await fs.mkdtemp(path.join(os.tmpdir(), "isocan-away-work-"));
+  await fs.writeFile(
+    path.join(machine, "identity.json"),
+    JSON.stringify({ id: "usr_nico", name: "Nico", createdAt: new Date().toISOString() }),
+  );
   homeDaemon = await startDaemon({ port: 0, home: homeStore });
   const address = homeDaemon.app.server.address();
   homePort = typeof address === "object" && address ? address.port : 0;

@@ -84,7 +84,7 @@ function authHeaders(badge: StoredBadge, json = false): Record<string, string> {
   };
 }
 
-async function mintEditor(base: string, sessionKey = "test:acme-image"): Promise<{ badge: StoredBadge; actor: Actor }> {
+async function mintEditor(base: string, sessionKey = "home:acme-image"): Promise<{ badge: StoredBadge; actor: Actor }> {
   const knocked = await askTheDoor(base);
   if (!("badge" in knocked)) throw new Error(`door refused: ${knocked.refused.error}`);
   const { badge } = knocked;
@@ -294,7 +294,7 @@ describe("@isocan/image server route", () => {
       modules: { image: { key: () => SECRET_KEY, fetch: fakeFetch } },
     });
     const base = daemonBase(daemon);
-    const editor = await mintEditor(base, "test:acme-image-fail");
+    const editor = await mintEditor(base, "home:acme-image-fail");
     const canvasId = await createCanvas(base, editor.badge, editor.actor);
 
     const res = await fetch(`${base}${IMAGE_GENERATE_ROUTE}`, {

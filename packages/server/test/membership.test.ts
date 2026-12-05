@@ -475,7 +475,7 @@ describe("two tenants, one home", () => {
           // history, so it stays.
           op: {
             type: "actor.claim",
-            sessionKey: "test:usr_isaac_p",
+            sessionKey: "home:usr_isaac_p",
             as: "usr_isaac_p",
             name: "Isaac the Second",
           },

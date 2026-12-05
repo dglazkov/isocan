@@ -77,9 +77,17 @@ export function bridgeToHost(
   const post = () => {
     if (host) win.parent.postMessage({ type: "isocan:selection", canvasId, items: selection() }, host);
   };
+  const postActiveCanvas = () => {
+    if (!host) return;
+    const title = useCanvasStore.getState().record?.title ?? null;
+    win.parent.postMessage({ type: "isocan:active-canvas", canvasId, title }, host);
+  };
 
   const unsubscribe = useUiStore.subscribe((s, prev) => {
     if (s.selectedItemIds !== prev.selectedItemIds) post();
+  });
+  const unsubscribeCanvas = useCanvasStore.subscribe((s, prev) => {
+    if (s.record?.title !== prev.record?.title) postActiveCanvas();
   });
   const onMessage = (e: MessageEvent) => {
     if (e.source !== win.parent) return;
@@ -91,6 +99,7 @@ export function bridgeToHost(
       // selected: "null" is not an origin a message can be addressed to.
       if (!e.origin || e.origin === "null") return;
       host = e.origin;
+      postActiveCanvas();
       post();
       return;
     }
@@ -203,6 +212,7 @@ export function bridgeToHost(
   win.parent.postMessage({ type: "isocan:ready", canvasId }, "*");
   return () => {
     unsubscribe();
+    unsubscribeCanvas();
     win.removeEventListener("message", onMessage);
   };
 }

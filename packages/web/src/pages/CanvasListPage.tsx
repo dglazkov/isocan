@@ -40,6 +40,25 @@ import {
   type TakedownNotice,
   faceMark,
 } from "@isocan/core";
+import {
+  HOME_FILTERS,
+  HOME_FILTER_LABEL,
+  HOME_SPACE_GRID_CAP,
+  buildRecentCanvases,
+  countHomeFilterMatches,
+  filterCanvasesByChip,
+  homeFilterQueryParam,
+  parseCollapsedIds,
+  parseHomeFilter,
+  rankSpacesByActivity,
+  serializeCollapsedIds,
+  slicePreviewGroup,
+  toggleCollapsedId,
+  type CanvasActivityMap,
+  type HomeFilter,
+} from "@isocan/core/home-activity";
+import { newSince } from "@isocan/core";
+import { useInboxStore } from "../stores/inboxStore.ts";
 import { recentCanvases } from "../lib/recents.ts";
 import {
   ApiError,
@@ -62,6 +81,7 @@ const ShareDialog = lazy(() =>
 );
 const PublicCatalogue = lazy(() => import("../components/PublicCatalogue.tsx").then((m) => ({ default: m.PublicCatalogue })));
 const HomeInbox = lazy(() => import("../components/shell/HomeInbox.tsx"));
+const TopNav = lazy(() => import("../components/shell/TopNav.tsx"));
 import { GroupsPanel } from "../components/GroupsPanel.tsx";
 import { useActorColors } from "../lib/colors.ts";
 import { faceMarkClass, faceMarkStyle } from "../lib/face.ts";
@@ -76,6 +96,7 @@ import { useActorMarks } from "../lib/marks.ts";
 import { isSsoHome } from "../lib/faces.ts";
 
 const SORT_KEY = "isocan.canvases.sort";
+const COLLAPSED_SPACES_KEY = "isocan.home.collapsedSpaces.v1";
 /** Above this many canvases, the filter and the sort appear. */
 const BROWSE_FROM = 8;
 /** How long the canvas list may take before the page says it could not be
@@ -321,22 +342,96 @@ export function CanvasListPage({
    * answers a question nobody asked.
    */
   const [showArchived, setShowArchived] = useState(false);
+  const [activeChip, setActiveChip] = useState<HomeFilter>(() => {
+    try {
+      return parseHomeFilter(new URLSearchParams(window.location.search).get("filter"));
+    } catch {
+      return "all";
+    }
+  });
+  const [collapsedSpaces, setCollapsedSpaces] = useState<string[]>(() => {
+    try {
+      return parseCollapsedIds(localStorage.getItem(COLLAPSED_SPACES_KEY));
+    } catch {
+      return [];
+    }
+  });
+  const [expandedSpaces, setExpandedSpaces] = useState<Record<string, boolean>>({});
+  const inboxStore = useInboxStore();
+
+  const chooseChip = (next: HomeFilter) => {
+    setActiveChip(next);
+    try {
+      const url = new URL(window.location.href);
+      const param = homeFilterQueryParam(next);
+      if (param) url.searchParams.set("filter", param);
+      else url.searchParams.delete("filter");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    } catch {
+      // Ignore history restrictions in non-browser test environments.
+    }
+  };
+
+  const toggleSpaceCollapse = (spaceKey: string) => {
+    setCollapsedSpaces((prev) => {
+      const next = toggleCollapsedId(prev, spaceKey);
+      try {
+        localStorage.setItem(COLLAPSED_SPACES_KEY, serializeCollapsedIds(next));
+      } catch {
+        // Storage unavailable.
+      }
+      return next;
+    });
+  };
+
+  const activitySignals = useMemo<CanvasActivityMap>(() => {
+    const unreadIds = new Set<string>();
+    if (inboxStore.actorId === actor.id && inboxStore.data) {
+      for (const entry of newSince(inboxStore.data.entries, inboxStore.data.marks)) {
+        unreadIds.add(entry.canvasId);
+      }
+    }
+    const map: Record<string, { needsYou?: boolean; shared?: boolean }> = {};
+    for (const canvas of canvases ?? []) {
+      const needsYou = unreadIds.has(canvas.id);
+      const shared = !ownsCanvas(canvas, actor.id);
+      if (needsYou || shared) {
+        map[canvas.id] = { ...(needsYou ? { needsYou: true } : {}), ...(shared ? { shared: true } : {}) };
+      }
+    }
+    return map;
+  }, [canvases, actor.id, inboxStore.actorId, inboxStore.data]);
+
+  const filterCounts = useMemo(
+    () => countHomeFilterMatches(canvases ?? [], activitySignals),
+    [canvases, activitySignals],
+  );
+
   /** Enough canvases to want a filter and a sort. */
   const browsing = (canvases?.length ?? 0) > BROWSE_FROM;
   /** Anything on the shelf — the one thing `Archived` should depend on. */
   const hasShelf = (canvases ?? []).some(isShelved);
+  const filtering = query.trim() !== "" || activeChip !== "all";
   /* Filter first, then sort: sorting what will be thrown away is work nobody
      sees, and at a hundred canvases the difference is real. */
-  const shown = useMemo(
+  const baseShown = useMemo(
     () =>
       sortCanvases(
         filterCanvases(
-          (canvases ?? []).filter((one) => inScope(one, showArchived ? "all" : "live")),
+          (canvases ?? []).filter((one) => inScope(one, showArchived || activeChip === "archived" ? "all" : "live")),
           query,
         ),
         sort,
       ),
-    [canvases, query, sort, showArchived],
+    [canvases, query, sort, showArchived, activeChip],
+  );
+  const shown = useMemo(
+    () => (activeChip === "all" ? baseShown : filterCanvasesByChip(baseShown, activeChip, activitySignals)),
+    [baseShown, activeChip, activitySignals],
+  );
+  const recentStrip = useMemo(
+    () => (browsing && !filtering && spaces.length > 0 ? buildRecentCanvases(canvases ?? [], activitySignals) : []),
+    [browsing, filtering, spaces.length, canvases, activitySignals],
   );
 
   /** What just happened, when what just happened was not a new card. */
@@ -360,12 +455,15 @@ export function CanvasListPage({
   }, [spaces]);
   const groups = useMemo(() => {
     if (spaces.length === 0) return null;
-    const ordered = [...spaces].sort((a, b) => a.name.localeCompare(b.name));
+    const ordered =
+      sort === "recent"
+        ? rankSpacesByActivity(spaces, canvases ?? [], activitySignals)
+        : [...spaces].sort((a, b) => a.name.localeCompare(b.name));
     const byGroup = new Map<string | null, Canvas[]>(ordered.map((space) => [space.id, []]));
     byGroup.set(null, []);
     for (const canvas of shown) byGroup.get(spaceOf.get(canvas.id)?.id ?? null)!.push(canvas);
     return [...ordered.map((space) => ({ space, canvases: byGroup.get(space.id)! })), { space: null, canvases: byGroup.get(null)! }];
-  }, [spaces, shown, spaceOf]);
+  }, [spaces, canvases, shown, spaceOf, sort, activitySignals]);
   /** Something a space control said no to — the daemon's refusal, in its
    * own words, because every space control is the daemon's to refuse. */
   const [spaceNote, setSpaceNote] = useState<string | null>(null);
@@ -836,98 +934,92 @@ export function CanvasListPage({
           is the same product one screen earlier, and it was the last surface
           still dressed the old way. */}
       <div className="canvases-head">
-        {/**
-         * **No pill here, and that is the point of the difference.**
-         *
-         * The floating slab means "this chrome is sitting ON a canvas" — it
-         * exists so the rail and the toolbar read as hovering over a surface
-         * that runs edge to edge underneath them. This page has no canvas
-         * under it. A pill on a plain page is a frame around nothing: it drew
-         * a box tight around two words and made the wordmark look like a
-         * button nobody can press.
-         *
-         * So the mark and the name sit on the page, and what remains a
-         * control still looks like one — the identity button keeps its hover
-         * chip, because that says something the frame never did.
-         */}
-        <div className="head-mark">
-          <span className="home-mark" aria-hidden>
-            <HomeGlyph size={16} />
-          </span>
-          <h1>isocan</h1>
+        <div className="canvases-head-left">
+          <div className="bar-cluster floats canvases-head-nav">
+            <Suspense
+              fallback={
+                <span className="home-mark" aria-hidden>
+                  <HomeGlyph size={14} />
+                </span>
+              }
+            >
+              <TopNav inline actor={actor} />
+            </Suspense>
+          </div>
         </div>
-        <span className="spacer" />
-        {/* The way to the lens. On the home screen because the question it
-            answers — what has this agent been doing — is asked ABOUT the
-            canvases rather than inside one, and there is nowhere else it
-            belongs. */}
-        <Link className="btn quiet" to="/lens">
-          Lens
-        </Link>
-        {/* **New space** (roles journey 4, step 1): a named set of canvases
-            access is set on once. A private act until it is shared, so
-            anybody with a name may make one. */}
-        {naming ? (
-          <form className="canvas-space-new" onSubmit={makeSpace}>
-            <input
-              className="text-input"
-              placeholder="Name a new space…"
-              aria-label="Name a new space"
-              value={spaceName}
-              autoFocus
-              onChange={(e) => setSpaceName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setNaming(false);
-              }}
-            />
-            <button className="btn primary" type="submit" disabled={!spaceName.trim()}>
-              Create
-            </button>
-          </form>
-        ) : (
-          <button className="btn quiet" onClick={() => setNaming(true)}>
-            New space
-          </button>
-        )}
-        <div className="identity-anchor" ref={groupsRef}>
-          <button
-            className={`btn quiet${groupsOpen ? " active" : ""}`}
-            title="Your groups — sets of people you share a canvas or a space with once"
-            onClick={() => setGroupsOpen(!groupsOpen)}
-          >
-            Groups…
-          </button>
-          {groupsOpen && (
-            <div className="identity-popover share-popover">
-              <GroupsPanel actor={actor} onClose={() => setGroupsOpen(false)} />
-            </div>
-          )}
-        </div>
-        <div className="who" ref={whoRef}>
-          <button
-            className={`who-btn${identityOpen ? " active" : ""}`}
-            title={isSsoHome() ? "You — rename yourself" : "You — rename yourself, or enter as someone else"}
-            onClick={() => setIdentityOpen(!identityOpen)}
-          >
-            <span className={faceMarkClass(marks, actor)} style={faceMarkStyle(colors, actor)}>
-              {faceMark(marks, actor)}
-            </span>
-            {actor.name}
-          </button>
-          {identityOpen && (
-            <div className="identity-popover">
-              <Suspense fallback={null}>
-              <IdentityMenu
-                actor={actor}
-                /* No canvas here, so no pass to mint: escalation is onto one
-                   canvas, and this page is about all of them. */
-                canvasId={null}
-                onIdentity={onIdentity}
-                onClose={() => setIdentityOpen(false)}
+        <div className="canvases-head-actions">
+          {/* The way to the lens. On the home screen because the question it
+              answers — what has this agent been doing — is asked ABOUT the
+              canvases rather than inside one, and there is nowhere else it
+              belongs. */}
+          <Link className="btn quiet" to="/lens">
+            Lens
+          </Link>
+          {/* **New space** (roles journey 4, step 1): a named set of canvases
+              access is set on once. A private act until it is shared, so
+              anybody with a name may make one. */}
+          {naming ? (
+            <form className="canvas-space-new" onSubmit={makeSpace}>
+              <input
+                className="text-input"
+                placeholder="Name a new space…"
+                aria-label="Name a new space"
+                value={spaceName}
+                autoFocus
+                onChange={(e) => setSpaceName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") setNaming(false);
+                }}
               />
-              </Suspense>
-            </div>
+              <button className="btn primary" type="submit" disabled={!spaceName.trim()}>
+                Create
+              </button>
+            </form>
+          ) : (
+            <button className="btn quiet" onClick={() => setNaming(true)}>
+              New space
+            </button>
           )}
+          <div className="identity-anchor" ref={groupsRef}>
+            <button
+              className={`btn quiet${groupsOpen ? " active" : ""}`}
+              title="Your groups — sets of people you share a canvas or a space with once"
+              onClick={() => setGroupsOpen(!groupsOpen)}
+            >
+              Groups…
+            </button>
+            {groupsOpen && (
+              <div className="identity-popover share-popover">
+                <GroupsPanel actor={actor} onClose={() => setGroupsOpen(false)} />
+              </div>
+            )}
+          </div>
+          <div className="who" ref={whoRef}>
+            <button
+              className={`who-btn${identityOpen ? " active" : ""}`}
+              title={isSsoHome() ? "You — rename yourself" : "You — rename yourself, or enter as someone else"}
+              onClick={() => setIdentityOpen(!identityOpen)}
+            >
+              <span className={faceMarkClass(marks, actor)} style={faceMarkStyle(colors, actor)}>
+                {faceMark(marks, actor)}
+              </span>
+              {actor.name}
+            </button>
+            {identityOpen && (
+              <div className="identity-popover">
+                <Suspense fallback={null}>
+                <IdentityMenu
+                  actor={actor}
+                  /* No canvas here, so no pass to mint: escalation is onto one
+                     canvas, and this page is about all of them. */
+                  canvasId={null}
+                  onIdentity={onIdentity}
+                  onClose={() => setIdentityOpen(false)}
+                />
+                </Suspense>
+              </div>
+            )}
+          </div>
         </div>
       </div>
       {/**
@@ -1016,6 +1108,46 @@ export function CanvasListPage({
           )}
         </div>
       )}
+      {(browsing || activeChip !== "all" || filterCounts.needsYou > 0 || filterCounts.shared > 0) && (
+        <div className="home-filter-chips" role="group" aria-label="Quick filters">
+          {HOME_FILTERS.map((chip) => {
+            const count =
+              chip === "all"
+                ? filterCounts.all
+                : chip === "working"
+                  ? filterCounts.working
+                  : chip === "needs-you"
+                    ? filterCounts.needsYou
+                    : chip === "shared"
+                      ? filterCounts.shared
+                      : filterCounts.archived;
+            const disabled = chip !== "all" && count === 0 && activeChip !== chip;
+            const suffix = chip === "working" || chip === "needs-you" ? ` (${count})` : "";
+            return (
+              <button
+                key={chip}
+                type="button"
+                className={`btn quiet home-filter-chip${activeChip === chip ? " on" : ""}`}
+                aria-pressed={activeChip === chip}
+                disabled={disabled}
+                onClick={() => chooseChip(chip)}
+              >
+                {HOME_FILTER_LABEL[chip]}
+                {suffix}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {recentStrip.length > 0 && (
+        <section className="home-recent-section" aria-label="Recent canvases">
+          <div className="canvas-space-head">
+            <h2>Recent</h2>
+            <span className="canvas-space-count">{recentStrip.length}</span>
+          </div>
+          <div className="canvas-grid">{recentStrip.map(card)}</div>
+        </section>
+      )}
       {/* Said out loud rather than left as an empty grid: a filter that matches
           nothing looks exactly like a home with no canvases, and one of those
           is somebody's whole afternoon missing. */}
@@ -1098,9 +1230,17 @@ export function CanvasListPage({
           </div>
           {/* A heading per space, and **No space** last. The heading is a
               drop target: dragging a card onto it is **Move to space…**. */}
-          {groups.map(({ space, canvases: held }) => (
+          {groups.map(({ space, canvases: held }) => {
+            const spaceKey = space?.id ?? "none";
+            const isCollapsed = !filtering && collapsedSpaces.includes(spaceKey);
+            const slice = slicePreviewGroup(held, {
+              expanded: Boolean(expandedSpaces[spaceKey]),
+              filtering,
+              limit: HOME_SPACE_GRID_CAP,
+            });
+            return (
             <section
-              key={space?.id ?? "none"}
+              key={spaceKey}
               className={`canvas-space${over === (space?.id ?? null) ? " over" : ""}`}
               onDragOver={(e) => {
                 e.preventDefault();
@@ -1110,6 +1250,15 @@ export function CanvasListPage({
               onDrop={dropOn(space)}
             >
               <div className="canvas-space-head">
+                <button
+                  type="button"
+                  className="btn quiet canvas-space-toggle"
+                  aria-expanded={!isCollapsed}
+                  aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${space ? space.name : "No space"}`}
+                  onClick={() => toggleSpaceCollapse(spaceKey)}
+                >
+                  <span aria-hidden="true">{isCollapsed ? "▸" : "▾"}</span>
+                </button>
                 <h2>{space ? space.name : "No space"}</h2>
                 <span className="canvas-space-count">
                   {held.length === 1 ? "1 canvas" : `${held.length} canvases`}
@@ -1154,9 +1303,27 @@ export function CanvasListPage({
                   </button>
                 )}
               </div>
-              <div className="canvas-grid">{held.map(card)}</div>
+              {!isCollapsed && (
+                <>
+                  <div className="canvas-grid">{slice.visible.map(card)}</div>
+                  {(slice.hiddenCount > 0 || expandedSpaces[spaceKey]) && !filtering && held.length > HOME_SPACE_GRID_CAP && (
+                    <div className="canvas-space-more">
+                      <button
+                        type="button"
+                        className="btn quiet"
+                        onClick={() =>
+                          setExpandedSpaces((prev) => ({ ...prev, [spaceKey]: !prev[spaceKey] }))
+                        }
+                      >
+                        {expandedSpaces[spaceKey] ? "Show less" : `Show ${slice.hiddenCount} more`}
+                      </button>
+                    </div>
+                  )}
+                </>
+              )}
             </section>
-          ))}
+            );
+          })}
         </>
       )}
       {canvases === null && <p className="canvases-loading">Loading…</p>}

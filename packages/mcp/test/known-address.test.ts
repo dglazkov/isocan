@@ -41,7 +41,7 @@ it("admits known addresses through API, MCP and CLI without discovering other li
     const base = `http://127.0.0.1:${port}`;
     const ownerRoutes = new DaemonClient(base, home);
     const visitorRoutes = new DaemonClient(base, visitorHome);
-    const owner = (await ownerRoutes.claimActor({ type: "actor.claim", sessionKey: "test:owner", name: "Acme Owner" })).envelope.actor;
+    const owner = (await ownerRoutes.claimActor({ type: "actor.claim", sessionKey: "home:owner", name: "Acme Owner" })).envelope.actor;
     const visitor = (await visitorRoutes.claimActor({ type: "actor.claim", sessionKey: "test:visitor", name: "Acme Visitor" })).envelope.actor;
     const make = async (title: string) => {
       const id = newCanvasId();

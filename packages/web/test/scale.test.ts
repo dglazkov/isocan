@@ -249,8 +249,11 @@ describe("spacing", () => {
     // 1720 -> 1800 on 22 Nov 2026 when Open Stitch Phase 1A/2B added lazy
     // shell sheets (TopNav, HomeInbox, PromptPill, AgentDock, SettingsShell,
     // HouseMeta), all on existing steps (measured at 1,766).
+    // 1800 -> 1840 on 3 Dec 2026 for Open Stitch 2 Dec Home filtering,
+    // collapsible space sections, 3/10 Inbox cap, and gcert recovery popover
+    // (measured at 1,818).
     expect(spacing.length).toBeGreaterThan(SPACING_STEPS * 4);
-    expect(spacing.length).toBeLessThan(1800);
+    expect(spacing.length).toBeLessThan(1840);
   });
 });
 

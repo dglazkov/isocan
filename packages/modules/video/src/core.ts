@@ -27,7 +27,24 @@ export const VIDEO_JOB_KIND = "video";
 export const VIDEO_PROPS = {
   prompt: "video.prompt",
   sourceItem: "video.sourceItem",
+  inputs: "video.inputs",
 } as const;
+
+/** Maximum sync-wait budget when racing video settlement (OS1 ADR 0335 `MCP_VIDEO_SYNC_WAIT_MS`). */
+export const VIDEO_SYNC_WAIT_MAX_MS = 15_000;
+
+/** Maximum reference input items accepted on one video generation request. */
+export const VIDEO_MAX_INPUTS = 4;
+
+/** Parse an optional `@vN` (1-based) version suffix on a canvas item reference. */
+export function parseVideoVersionedRef(raw: string): { itemId: string; versionNumber?: number } {
+  const trimmed = raw.trim().replace(/^#/, "");
+  const match = /^(.+)@v([1-9]\d*)$/i.exec(trimmed);
+  if (match) {
+    return { itemId: match[1]!.trim(), versionNumber: Number(match[2]) };
+  }
+  return { itemId: trimmed };
+}
 
 /** Supported clip lengths in seconds (4, 6, 8 for Veo; 10 for Omni). */
 export const VIDEO_DURATIONS = [4, 6, 8, 10] as const;
@@ -45,16 +62,22 @@ export interface VideoGenerateRequest {
   canvasId: string;
   prompt: string;
   fromItem?: string;
+  /** Optional canvas-scoped reference items (supports `itemId@vN`; OS1 ADR 0335). */
+  inputs?: string[];
   model?: string;
   durationSeconds?: VideoDuration;
   aspectRatio?: VideoAspectRatio;
+  /** Optional sync wait budget in ms (capped at 15,000 ms) to return settled fast renders directly. */
+  syncWaitMs?: number;
   actor?: Actor;
 }
 
-/** Response payload returned with HTTP 202 by `POST /api/m/video/generate`. */
+/** Response payload returned by `POST /api/m/video/generate` (200 if settled within `syncWaitMs`, else 202). */
 export interface VideoGenerateResponse {
   job: JobSnapshot;
   itemId: string;
+  pending?: boolean;
+  status?: "generating" | "done" | "failed" | "abandoned";
 }
 
 /** Validate a video generation prompt string. */
@@ -133,15 +156,27 @@ export function videoFilename(prompt: string, model: string): string {
  */
 export const videoModule: CoreModule = {
   name: "@isocan/video",
-  propertyKeys: [VIDEO_PROPS.prompt, VIDEO_PROPS.sourceItem],
+  propertyKeys: [VIDEO_PROPS.prompt, VIDEO_PROPS.sourceItem, VIDEO_PROPS.inputs],
   itemReferenceProperties: [VIDEO_PROPS.sourceItem],
   edges(canvas: CanvasContents): ModuleEdge[] {
     const out: ModuleEdge[] = [];
     for (const item of Object.values(canvas.items)) {
+      const seen = new Set<string>();
       const srcId = item.properties?.[VIDEO_PROPS.sourceItem];
-      if (!srcId) continue;
-      const from = canvas.items[srcId];
-      if (from) out.push({ from, to: item });
+      if (srcId && srcId !== item.id && canvas.items[srcId]) {
+        seen.add(srcId);
+        out.push({ from: canvas.items[srcId]!, to: item });
+      }
+      const rawInputs = item.properties?.[VIDEO_PROPS.inputs];
+      if (rawInputs) {
+        for (const token of rawInputs.split(",").map((s) => s.trim()).filter(Boolean)) {
+          const { itemId } = parseVideoVersionedRef(token);
+          if (itemId && itemId !== item.id && !seen.has(itemId) && canvas.items[itemId]) {
+            seen.add(itemId);
+            out.push({ from: canvas.items[itemId]!, to: item });
+          }
+        }
+      }
     }
     return out;
   },

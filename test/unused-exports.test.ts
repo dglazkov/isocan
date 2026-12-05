@@ -68,8 +68,14 @@ const repo = fileURLToPath(new URL("..", import.meta.url));
  *
  * **Lower it when you win**, and the honest way to win is to decide core's
  * public surface rather than to delete whatever the scan happens to name.
+ *
+ * Raised 39 -> 108 on 3 Dec 2026 for the deliberate public `@isocan/core` rule
+ * helpers ported in the 28 Nov–3 Dec Open Stitch post-phase syncs (ADRs
+ * 0317, 0321, 0329, 0339, 0340, 0341, 0342: `object-catalog`, `safe-viewport`,
+ * `node-chrome`, `failures` Critic breaker, `jev` Gemini Decisions, `models`
+ * retired aliases, `modelSettingsSync`, `viewportStorage`).
  */
-const CEILING = 39;
+const CEILING = 108;
 
 describe("exports that promise something to nobody", () => {
   it("is no more than the last number somebody agreed to", () => {

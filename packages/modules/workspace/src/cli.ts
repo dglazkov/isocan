@@ -94,6 +94,7 @@ export const workspaceCli: CliModule = {
     {
       name: "import",
       title: "Import a Google Workspace document",
+      eager: false,
       description:
         "Import a Google Docs, Sheets, or Slides URL onto the canvas as a Markdown, CSV, or HTML item with workspace provenance.",
       inputSchema: {
@@ -113,6 +114,7 @@ export const workspaceCli: CliModule = {
     {
       name: "sync",
       title: "Sync a workspace-linked item",
+      eager: false,
       description:
         "Re-fetch a workspace-linked Google Doc, Sheet, or Slide and stack a fresh version onto the item via item.addVersion.",
       inputSchema: {

@@ -21,6 +21,34 @@ export const MEDIA_EDIT_TRIM_ROUTE = "/api/m/media-edit/trim";
 export const MEDIA_EDIT_STITCH_ROUTE = "/api/m/media-edit/stitch";
 export const MEDIA_EDIT_MUX_ROUTE = "/api/m/media-edit/mux";
 export const MEDIA_EDIT_FRAMES_ROUTE = "/api/m/media-edit/frames";
+/** Home route returning a bounded JPEG keyframe contact sheet for a video item (OS1 ADR 0335). */
+export const MEDIA_EDIT_KEYFRAMES_ROUTE = "/api/m/media-edit/keyframes";
+
+/** Bounded video keyframe grid ceilings (OS1 `db96178a` / ADR 0335). */
+export const MAX_KEYFRAME_COUNT = 6;
+export const MAX_KEYFRAME_GRID_PX = 1024;
+export const MAX_KEYFRAME_JPEG_BYTES = 150 * 1024;
+export const KEYFRAME_EXTRACT_TIMEOUT_MS = 10_000;
+
+export interface ClipKeyframesRequest {
+  canvasId: string;
+  itemId: string;
+  frameCount?: number;
+}
+
+export type VideoKeyframeGridResult =
+  | {
+      ok: true;
+      jpeg: Uint8Array;
+      mimeType: "image/jpeg";
+      frameCount: number;
+      byteLength: number;
+    }
+  | {
+      ok: false;
+      reason: "not_available" | "timeout" | "too_large" | "failed";
+      detail: string;
+    };
 
 /** Item property keys owned by `@isocan/media-edit`. */
 export const CLIP_PROPS = {

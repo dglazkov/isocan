@@ -93,7 +93,7 @@ async function seed(badge: TestBadge): Promise<void> {
 
 async function laptop(): Promise<TestBadge> {
   const badge = await mintTestBadge(base);
-  await badge.speakAs(ada, "test:laptop");
+  await badge.speakAs(ada, "home:laptop");
   await seed(badge);
   return badge;
 }
@@ -197,8 +197,8 @@ describe("a viewer is never refused their own mark", () => {
 describe("a person who was two actors", () => {
   it("keeps the marks made under the id they stopped using", async () => {
     const badge = await mintTestBadge(base);
-    await badge.speakAs(wasAda, "test:old");
-    await badge.speakAs(ada, "test:new");
+    await badge.speakAs(wasAda, "home:old");
+    await badge.speakAs(ada, "home:new");
     await seed(badge);
     await mark(badge, wasAda, 2);
 

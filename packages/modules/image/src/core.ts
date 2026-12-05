@@ -23,8 +23,22 @@ export const IMAGE_GENERATE_ROUTE = "/api/m/image/generate";
 export const IMAGE_PROPS = {
   prompt: "image.prompt",
   sourceItem: "image.sourceItem",
+  inputs: "image.inputs",
   idempotencyKey: "image.idempotencyKey",
 } as const;
+
+/** Maximum number of reference input items accepted on one image generation call (OS1 ADR 0335). */
+export const IMAGE_MAX_INPUTS = 6;
+
+/** Parse an optional `@vN` (1-based) version suffix on a canvas item reference. */
+export function parseVersionedItemRef(raw: string): { itemId: string; versionNumber?: number } {
+  const trimmed = raw.trim().replace(/^#/, "");
+  const match = /^(.+)@v([1-9]\d*)$/i.exec(trimmed);
+  if (match) {
+    return { itemId: match[1]!.trim(), versionNumber: Number(match[2]) };
+  }
+  return { itemId: trimmed };
+}
 
 /** Maximum prompt length accepted by `POST /api/m/image/generate`. */
 export const IMAGE_MAX_PROMPT_LENGTH = 2000;
@@ -37,6 +51,8 @@ export interface ImageGenerateRequest {
   canvasId: string;
   prompt: string;
   editItem?: string;
+  /** Optional canvas-scoped reference items (supports `itemId@vN`; OS1 ADR 0335). */
+  inputs?: string[];
   model?: string;
   idempotencyKey?: string;
   actor?: Actor;
@@ -90,15 +106,27 @@ export function imageFilename(prompt: string, mimeType: string): string {
  */
 export const imageModule: CoreModule = {
   name: "@isocan/image",
-  propertyKeys: [IMAGE_PROPS.prompt, IMAGE_PROPS.sourceItem, IMAGE_PROPS.idempotencyKey],
+  propertyKeys: [IMAGE_PROPS.prompt, IMAGE_PROPS.sourceItem, IMAGE_PROPS.inputs, IMAGE_PROPS.idempotencyKey],
   itemReferenceProperties: [IMAGE_PROPS.sourceItem],
   edges(canvas: CanvasContents): ModuleEdge[] {
     const out: ModuleEdge[] = [];
     for (const item of Object.values(canvas.items)) {
+      const seen = new Set<string>();
       const srcId = item.properties?.[IMAGE_PROPS.sourceItem];
-      if (!srcId || srcId === item.id) continue;
-      const from = canvas.items[srcId];
-      if (from) out.push({ from, to: item });
+      if (srcId && srcId !== item.id && canvas.items[srcId]) {
+        seen.add(srcId);
+        out.push({ from: canvas.items[srcId]!, to: item });
+      }
+      const rawInputs = item.properties?.[IMAGE_PROPS.inputs];
+      if (rawInputs) {
+        for (const token of rawInputs.split(",").map((s) => s.trim()).filter(Boolean)) {
+          const { itemId } = parseVersionedItemRef(token);
+          if (itemId && itemId !== item.id && !seen.has(itemId) && canvas.items[itemId]) {
+            seen.add(itemId);
+            out.push({ from: canvas.items[itemId]!, to: item });
+          }
+        }
+      }
     }
     return out;
   },

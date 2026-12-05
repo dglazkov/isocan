@@ -85,7 +85,7 @@ function authHeaders(badge: StoredBadge, json = false): Record<string, string> {
   };
 }
 
-async function mintEditor(base: string, sessionKey = "test:acme-describe"): Promise<{ badge: StoredBadge; actor: Actor }> {
+async function mintEditor(base: string, sessionKey = "home:acme-describe"): Promise<{ badge: StoredBadge; actor: Actor }> {
   const knocked = await askTheDoor(base);
   if (!("badge" in knocked)) throw new Error(`door refused: ${knocked.refused.error}`);
   const { badge } = knocked;
@@ -361,7 +361,7 @@ describe("@isocan/describe server route", () => {
       },
     });
     const base = daemonBase(daemon);
-    const editor = await mintEditor(base, "test:acme-describe-errors");
+    const editor = await mintEditor(base, "home:acme-describe-errors");
     const canvasId = await createCanvas(base, editor.badge, editor.actor);
     const docId = await addItem(base, editor.badge, editor.actor, canvasId, {
       bytes: new TextEncoder().encode("# Acme Notes\nShort test note."),

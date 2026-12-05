@@ -68,8 +68,9 @@ export function registerHouseCommand(
     .description("Run the @house agent on the bound canvas (yields if another @house is already parked)")
     .option("--once", "process one pending wake (or wait once) and exit")
     .option("--canvas <ref>", "target canvas id (defaults to the directory binding)")
+    .option("--station", "place a @house station card on the canvas (off by default)")
     .action(
-      run(async (opts: { once?: boolean; canvas?: string }, cmd: Command) => {
+      run(async (opts: { once?: boolean; canvas?: string; station?: boolean }, cmd: Command) => {
         const ctx = await ctxOf(cmd);
         const canvasId = opts.canvas ?? ctx.canvasRef ?? ctx.binding?.canvasId;
         if (!canvasId) {
@@ -81,6 +82,7 @@ export function registerHouseCommand(
           client: ctx.client,
           canvasId,
           actor,
+          ...(opts.station ? { stationOnCanvas: true } : {}),
           onLog: (msg) => {
             if (!ctx.json) console.error(msg);
           },

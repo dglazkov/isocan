@@ -1116,6 +1116,15 @@ isocan fit <items...>                  # grow items to the size their content wa
 - **Undo is per-actor**: your `isocan undo` only reverts your own ops.
 - **If you hit a product bug**, stop the session work and tell the user —
   fixing the tool comes before continuing the choreography.
+- **When canvas tools fail**: if an MCP or CLI canvas tool returns a
+  connection-closed or unavailable error, stop canvas work for this turn and
+  tell the user in one sentence what failed — do not retry in a loop or route
+  around it with scratch files.
+- **Media generation uses canvas tools**: for images, video, music, or speech,
+  use `isocan image`, `isocan video`, `isocan audio` (or their MCP tools
+  `image_generate`, `video_generate`, `audio_music`, `audio_speak`) instead of
+  local shell generators; if a media tool is missing from your catalog, say it
+  is unavailable rather than blaming permissions.
 
 <!-- topic: items | making and arranging things — `add`, text nodes, Google Docs, canvases on canvases, groups, copying, files on disk, a live React component -->
 
@@ -1356,7 +1365,7 @@ continues to join log entries for undo. Neither establishes canvas membership.
 `canvas group wrap <items...> --title <title> [--note text] [--infer]`,
 `canvas group ls`, `canvas group show <group> [--recursive]`,
 `canvas group add <group> <items...> [--place] [--cell r,c]`,
-`canvas group remove <items...> [--to-root]`, and
+`canvas group remove <items...> [--to-root] [--place-outside]`, and
 `canvas group ungroup <groups...>`, `canvas group resize <group> WxH [--anchor nw|ne|sw|se]`,
 `canvas group frame <groups...> --fit` (or one group with `--size WxH`/`--at x,y`),
 `canvas group layout <group> [--title-height n] [--brief-height n] [--inset n] [--row-gutter n] [--column-gutter n] [--tidy] [--infer]`,

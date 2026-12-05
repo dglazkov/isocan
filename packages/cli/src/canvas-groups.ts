@@ -134,6 +134,7 @@ export function registerCanvasGroups(canvas: Command, context: (cmd: Command) =>
 
   groups.command("remove <items...>").description("Leave each item's group for its parent, preserving world geometry")
     .option("--to-root", "move directly to the canvas root, even from nested groups")
+    .option("--place-outside", "refit surviving donor groups and place freed members just outside them")
     .option("--dry-run", "report resolved parent changes without writing")
     .action(act(async (handle, ctx, [items, opts]) => await report(ctx, await handle.remove(items, opts))));
 

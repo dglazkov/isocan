@@ -131,6 +131,17 @@ export interface MemorySearchRequest {
   canvasId: string;
   query: string;
   limit?: number;
+  /**
+   * Optional cross-canvas reach boundary (OS1 ADR 0333 `85b0af65` / `d456b579`):
+   * - `"canvas"`: search only the active canvas.
+   * - `"workspace"`: search `canvasIds` allowlist (or active canvas if omitted).
+   * - `"all"` (default for backward compat when `canvasIds` is omitted): search owned non-shared canvases.
+   */
+  scope?: "canvas" | "workspace" | "all";
+  /** Explicit allowlist of canvas ids in the active workspace when `scope === "workspace"`. */
+  canvasIds?: string[];
+  /** Include shared canvases in cross-canvas sibling search (defaults to `false`; OS1 ADR 0333). */
+  includeShared?: boolean;
   actor?: Actor;
 }
 

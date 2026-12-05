@@ -88,7 +88,6 @@ import {
   prunedVersions,
   type FitTarget,
   BROWSER_MIME,
-  DEFAULT_HOME_URL,
   DEFAULT_PORT,
   DRAWING_FILENAME,
   DRAWING_MIME,
@@ -514,6 +513,7 @@ import {
   becomeHomePerson,
   readIdentity,
   claimSessionIdentity,
+  resolveOwnerActor,
   linkedCanvasesOf,
   readDesignSystem,
   designSystemPort,
@@ -2961,6 +2961,14 @@ program
       const ctx = await ctxOf(cmd);
       if (opts.space !== undefined) return shareSpace(ctx, await resolveSpace(ctx, opts.space), who, opts);
       const canvas = await resolveCanvas(ctx);
+      const mutatingShare =
+        opts.public !== undefined ||
+        opts.link !== undefined ||
+        who !== undefined ||
+        opts.revoke !== undefined ||
+        opts.bar !== undefined ||
+        opts.unbar !== undefined;
+      const writeCtx = mutatingShare ? await ownerCtx(ctx) : ctx;
       /**
        * **The desk check first** (proactive-agent phase 8): before an act that
        * lets people in, or a look at the address, the canvas is read the way a
@@ -2990,7 +2998,7 @@ program
       if (opts.public !== undefined) {
         const live = (await ctx.client.grants(canvas.id)).grants.find((grant) => grant.subject === LINK);
         if (!live || !canListGrant(live)) throw new Error("--public needs a current Canvas Viewer or Presentation Viewer link; choose --link read or --link view first");
-        await ctx.client.setPublicListing(canvas.id, live.id, opts.public === "on", ctx.actor.id);
+        await writeCtx.client.setPublicListing(canvas.id, live.id, opts.public === "on", writeCtx.actor.id);
       }
       /**
        * What the sweeps this invocation ran did, added up.
@@ -3030,7 +3038,7 @@ program
         // one of them into a failure.
         if (capability !== null) {
           if (!live || capabilityOf(live) !== capability) {
-            sweepAlso((await ctx.client.createGrant(canvas.id, LINK, capability, ctx.actor.id)).swept);
+            sweepAlso((await writeCtx.client.createGrant(canvas.id, LINK, capability, writeCtx.actor.id)).swept);
           }
         }
         // Off with no live row is not an error either — the gesture is "the
@@ -3042,13 +3050,13 @@ program
           // BELOW the status lines, not above them, or the command opens with
           // a number nobody has been given a subject for yet. Absent from a
           // home that predates the sweep, which reads as nothing swept.
-          sweepAlso((await ctx.client.revokeGrant(canvas.id, live.id, ctx.actor.id)).swept);
+          sweepAlso((await writeCtx.client.revokeGrant(canvas.id, live.id, writeCtx.actor.id)).swept);
         }
       }
 
       // The four row gestures — un-invite, keep out, let back in, invite —
       // are one function for a canvas and for a space (`shareRows`).
-      await shareRows(ctx, canvasScope(ctx, canvas), who, opts, sweepAlso);
+      await shareRows(writeCtx, canvasScope(writeCtx, canvas), who, opts, sweepAlso);
 
       // `turnedOff` (operator phase 5): the rows the operator of this home
       // turned off and nothing has replaced — absent from a home that has
@@ -3386,12 +3394,24 @@ async function shareRows(
  * own. Every other flag is `shareRows` over the space's rows, and each write
  * sweeps every canvas in the space.
  */
+async function ownerCtx(ctx: Ctx, noun: "canvas" | "space" | "group" = "canvas"): Promise<Ctx> {
+  const actor = await resolveOwnerActor(ctx.client, ctx.home, ctx.actor, noun);
+  return actor.id === ctx.actor.id ? ctx : { ...ctx, actor };
+}
+
 async function shareSpace(
   ctx: Ctx,
   space: Space,
   who: string | undefined,
   opts: { link?: string; as?: string; revoke?: string; bar?: string | boolean; unbar?: string },
 ): Promise<void> {
+  const mutating =
+    opts.link !== undefined ||
+    who !== undefined ||
+    opts.revoke !== undefined ||
+    opts.bar !== undefined ||
+    opts.unbar !== undefined;
+  const writeCtx = mutating ? await ownerCtx(ctx, "space") : ctx;
   let swept: SweepReport | undefined;
   const sweepAlso = (report: SweepReport | undefined): void => {
     if (!report) return;
@@ -3406,7 +3426,7 @@ async function shareSpace(
     if (capability === null) {
       throw new Error(`--link wants on, off, edit, read or view, got: ${opts.link}`);
     }
-    const answer = await ctx.client.setSpaceLink(space.id, capability, ctx.actor.id);
+    const answer = await writeCtx.client.setSpaceLink(space.id, capability, writeCtx.actor.id);
     sweepAlso(answer.swept);
     const reached = answer.reached === 1 ? "1 canvas" : `${answer.reached} canvases`;
     if (!ctx.json) {
@@ -3417,7 +3437,7 @@ async function shareSpace(
       );
     }
   }
-  await shareRows(ctx, spaceScope(ctx, space), who, opts, sweepAlso);
+  await shareRows(writeCtx, spaceScope(writeCtx, space), who, opts, sweepAlso);
 
   const { grants, turnedOff = [] } = await ctx.client.spaceGrants(space.id);
   const names = await ctx.client.actorNames();
@@ -3493,7 +3513,8 @@ spaceCommand
   .action(
     run(async (name: string, _opts: unknown, cmd: Command) => {
       const ctx = await ctxOf(cmd);
-      const { space } = await ctx.client.createSpace(name, ctx.actor.id);
+      const writeCtx = await ownerCtx(ctx, "space");
+      const { space } = await writeCtx.client.createSpace(name, writeCtx.actor.id);
       if (ctx.json) return printJson(space);
       console.log(
         `made the space ${space.name} (${space.id}) — \`isocan space add ${space.name} <canvas>…\` puts ` +
@@ -3533,11 +3554,12 @@ spaceCommand
   .action(
     run(async (name: string, refs: string[], _opts: unknown, cmd: Command) => {
       const ctx = await ctxOf(cmd);
+      const writeCtx = await ownerCtx(ctx, "space");
       const space = await resolveSpace(ctx, name);
       const canvases = await ctx.client.listCanvases();
       for (const ref of refs) {
         const canvas = matchRef(canvases, ref);
-        const answer = await ctx.client.addToSpace(space.id, canvas.id, ctx.actor.id);
+        const answer = await writeCtx.client.addToSpace(space.id, canvas.id, writeCtx.actor.id);
         if (ctx.json) printJson(answer);
         else console.log(`${canvas.title} (${canvas.id}) is in ${space.name}${answer.reached === 0 ? " — it already was" : ""}`);
       }
@@ -3550,11 +3572,12 @@ spaceCommand
   .action(
     run(async (name: string, refs: string[], _opts: unknown, cmd: Command) => {
       const ctx = await ctxOf(cmd);
+      const writeCtx = await ownerCtx(ctx, "space");
       const space = await resolveSpace(ctx, name);
       const canvases = await ctx.client.listCanvases();
       for (const ref of refs) {
         const canvas = matchRef(canvases, ref);
-        const answer = await ctx.client.removeFromSpace(space.id, canvas.id, ctx.actor.id);
+        const answer = await writeCtx.client.removeFromSpace(space.id, canvas.id, writeCtx.actor.id);
         if (ctx.json) printJson(answer);
         else if (answer.reached === 0) console.log(`${canvas.title} (${canvas.id}) was not in ${space.name}`);
         else console.log(`${canvas.title} (${canvas.id}) is out of ${space.name} — ${sweptLine(answer.swept)}`);
@@ -3569,8 +3592,9 @@ spaceCommand
   .action(
     run(async (name: string, _opts: unknown, cmd: Command) => {
       const ctx = await ctxOf(cmd);
+      const writeCtx = await ownerCtx(ctx, "space");
       const space = await resolveSpace(ctx, name);
-      const answer = await ctx.client.deleteSpace(space.id, ctx.actor.id);
+      const answer = await writeCtx.client.deleteSpace(space.id, writeCtx.actor.id);
       if (ctx.json) return printJson(answer);
       const reached = answer.reached === 1 ? "1 canvas" : `${answer.reached} canvases`;
       console.log(`deleted the space ${space.name} (${space.id}) — ${reached} kept, each with its own sharing; ${sweptLine(answer.swept)}`);
@@ -3653,7 +3677,8 @@ groupCommand
   .action(
     run(async (name: string, _opts: unknown, cmd: Command) => {
       const ctx = await ctxOf(cmd);
-      const { group } = await ctx.client.createGroup(name, ctx.actor.id);
+      const writeCtx = await ownerCtx(ctx, "group");
+      const { group } = await writeCtx.client.createGroup(name, writeCtx.actor.id);
       if (ctx.json) return printJson(group);
       console.log(
         `made the group ${group.name} (${group.id}) — \`isocan group add ${group.name} <address>…\` puts ` +
@@ -3692,11 +3717,12 @@ groupCommand
   .action(
     run(async (name: string, addresses: string[], _opts: unknown, cmd: Command) => {
       const ctx = await ctxOf(cmd);
+      const writeCtx = await ownerCtx(ctx, "group");
       const group = await resolveGroup(ctx, name);
       for (const address of addresses) {
         // Spelled as the home stores it, so the line names the row written.
         const member = normalizeSubject(grantSubjectOf(address));
-        const answer = await ctx.client.addGroupMember(group.id, member, ctx.actor.id);
+        const answer = await writeCtx.client.addGroupMember(group.id, member, writeCtx.actor.id);
         if (ctx.json) printJson(answer);
         else if (answer.reached === 0 && answer.group.size === group.size) {
           console.log(`${member} was already in ${group.name}`);
@@ -3717,10 +3743,11 @@ groupCommand
   .action(
     run(async (name: string, addresses: string[], _opts: unknown, cmd: Command) => {
       const ctx = await ctxOf(cmd);
+      const writeCtx = await ownerCtx(ctx, "group");
       const group = await resolveGroup(ctx, name);
       for (const address of addresses) {
         const member = normalizeSubject(grantSubjectOf(address));
-        const answer = await ctx.client.removeGroupMember(group.id, member, ctx.actor.id);
+        const answer = await writeCtx.client.removeGroupMember(group.id, member, writeCtx.actor.id);
         if (ctx.json) printJson(answer);
         else if (answer.reached === 0 && answer.group.size === group.size) {
           console.log(`${member} was not in ${group.name}`);
@@ -3742,8 +3769,9 @@ groupCommand
   .action(
     run(async (name: string, _opts: unknown, cmd: Command) => {
       const ctx = await ctxOf(cmd);
+      const writeCtx = await ownerCtx(ctx, "group");
       const group = await resolveGroup(ctx, name);
-      const answer = await ctx.client.deleteGroup(group.id, ctx.actor.id);
+      const answer = await writeCtx.client.deleteGroup(group.id, writeCtx.actor.id);
       if (ctx.json) return printJson(answer);
       const reached = answer.reached === 1 ? "1 canvas" : `${answer.reached ?? 0} canvases`;
       console.log(`deleted the group ${group.name} (${group.id}) — reached ${reached}; ${sweptLine(answer.swept ?? { expelled: 0, rerooted: 0 })}`);
@@ -4348,8 +4376,7 @@ async function runningFromCheckout(): Promise<boolean> {
  */
 async function defaultHomeUrl(): Promise<string | null> {
   const raw = process.env.ISOCAN_DEFAULT_HOME?.trim();
-  if (raw !== undefined) return raw === "" ? null : raw;
-  return (await runningFromCheckout()) ? null : DEFAULT_HOME_URL;
+  return raw ? raw : null;
 }
 
 /**
@@ -5282,7 +5309,8 @@ canvas
       const ctx = await ctxOf(cmd);
       const space = opts.space === undefined ? null : await resolveSpace(ctx, opts.space);
       const canvasId = newCanvasId();
-      await sendOp(ctx, null, {
+      const writeCtx = await ownerCtx(ctx);
+      await sendOp(writeCtx, null, {
         type: "project.create",
         canvasId,
         title,
@@ -11261,7 +11289,8 @@ sprintCmd
       const name = words.join(" ").trim();
       if (!name) throw new Error("whose desk? — `isocan sprint desk Theo`");
       const canvasId = newCanvasId();
-      await sendOp(ctx, null, {
+      const writeCtx = await ownerCtx(ctx);
+      await sendOp(writeCtx, null, {
         type: "project.create",
         canvasId,
         title: deskTitle(name),
@@ -11271,7 +11300,7 @@ sprintCmd
       // The link grant every canvas is born with is the one thing that would
       // let anybody with the address in. Off, before the address exists.
       const link = (await ctx.client.grants(canvasId)).grants.find((g) => g.subject === LINK);
-      if (link) await ctx.client.revokeGrant(canvasId, link.id);
+      if (link) await writeCtx.client.revokeGrant(canvasId, link.id, writeCtx.actor.id);
       // One pass, one browser, once. Admit-only: the sketcher names
       // themselves at the door, the way anyone entering a canvas does.
       const origin = (await ctx.homeOf(canvasId)) ?? ctx.client.base;

@@ -165,6 +165,8 @@ import {
   PARK_ADOPTED_CODE,
   parseCommandFile,
   atLeast,
+  AGENT_OWNER,
+  agentOwnerMessage,
   isCapability,
   LINK,
   ownerOf,
@@ -736,6 +738,39 @@ async function buildAttestOffer(
   };
 }
 
+async function ownershipOf(engine: Engine): Promise<{ joined: Record<string, string>; kinds: Record<string, "agent"> }> {
+  const [joined, kinds] = await Promise.all([engine.actorJoins(), engine.actorKinds()]);
+  return { joined, kinds };
+}
+
+async function refuseAgentOwner(
+  engine: Engine,
+  reply: FastifyReply,
+  noun: "space" | "group",
+  actorId: string | undefined,
+): Promise<boolean> {
+  if (!actorId) return false;
+  const { joined, kinds } = await ownershipOf(engine);
+  const resolved = resolveActor(joined, actorId);
+  if (kinds[resolved] !== "agent") return false;
+  const name = actorNameIn(await engine.actorNames(), { id: resolved, name: resolved });
+  reply.status(403).send({ error: agentOwnerMessage(noun, name), code: AGENT_OWNER });
+  return true;
+}
+
+async function snapshotOwnIfLegacyAgent(
+  desk: Desk,
+  engine: Engine,
+  project: { id: string; createdBy: { id: string } },
+  badge: BadgeRecord,
+  held: Capability | null,
+): Promise<Capability | null> {
+  if (held !== null && atLeast(held, "own")) return held;
+  const { joined, kinds } = await ownershipOf(engine);
+  if (kinds[ownerOf(project, joined)] !== "agent") return held;
+  return atLeast(await heldRung(desk, project, badge, null, joined, kinds), "own") ? "own" : held;
+}
+
 export function registerRoutes(
   app: FastifyInstance,
   engine: Engine,
@@ -1144,6 +1179,8 @@ export function registerRoutes(
    * `createdBy` — through the registry, so a rename reaches it. */
   const ownerName = async (project: { createdBy: { id: string; name: string } }): Promise<string> =>
     actorNameIn(await engine.actorNames(), project.createdBy);
+
+  const creatorOwnership = () => ownershipOf(engine);
 
   /**
    * The read-only refusal, naming the owner (roles journey 1 step 5: *ask
@@ -1597,7 +1634,7 @@ export function registerRoutes(
       if (held !== null && !atLeast(held, "edit")) {
         const project = metadataOnly ? await store.canvasRecord(canvasId) : (await engine.getSnapshot(canvasId).catch(() => null))?.project;
         if (metadataOnly && !project) throw new CanvasNotFoundError(canvasId);
-        await heldCapability(desk, canvasId, req.badge, project?.createdBy.id ?? null);
+        await heldCapability(desk, canvasId, req.badge, project?.createdBy.id ?? null, await creatorOwnership());
       }
       return;
     }
@@ -1641,7 +1678,7 @@ export function registerRoutes(
       // canvas, which is what an admission costs.
       const project = metadataOnly ? await store.canvasRecord(canvasId) : (await engine.getSnapshot(canvasId).catch(() => null))?.project;
       if (!project) { if (metadataOnly) throw new CanvasNotFoundError(canvasId); return; }
-      const answer = await admittingGrant(desk, canvasId, req.badge, project.createdBy.id);
+      const answer = await admittingGrant(desk, canvasId, req.badge, project.createdBy.id, desk, "entry", await creatorOwnership());
       if (!answer) throw new NotAdmittedError(canvasId);
       provenance = answer.provenance;
       capability = answer.capability;
@@ -2002,7 +2039,7 @@ export function registerRoutes(
         }
         const joins = await engine.actorJoins();
         if (!mayRemoveComment(comment, body.actor.id, false, joins) &&
-            !atLeast(await heldRung(desk, snapshot.project, req.badge!, body.actor.id, joins), "own")) {
+            !atLeast(await heldRung(desk, snapshot.project, req.badge!, body.actor.id, joins, await engine.actorKinds()), "own")) {
           return reply.status(403).send({
             error: `ask ${await ownerName(snapshot.project)}, who owns this canvas — only an owner can remove a message somebody else wrote`,
             code: NOT_OWNER,
@@ -2350,6 +2387,8 @@ export function registerRoutes(
         return found;
       },
     };
+    let cachedOwnership: Promise<{ joined: Record<string, string>; kinds: Record<string, "agent"> }> | null = null;
+    const getOwnership = () => (cachedOwnership ??= creatorOwnership());
     return async (canvas: Canvas): Promise<boolean> => {
       const context = sourceContexts.get(req);
       if (context) {
@@ -2358,7 +2397,7 @@ export function registerRoutes(
       }
       if (admitted.has(canvas.id) || (!admittedOnly && shelf && local)) return true;
       if (admittedOnly) return false;
-      return (await admittingGrant(desk, canvas.id, badge, canvas.createdBy.id, via, local ? "entry" : "discovery")) !== null;
+      return (await admittingGrant(desk, canvas.id, badge, canvas.createdBy.id, via, local ? "entry" : "discovery", await getOwnership())) !== null;
     };
   };
 
@@ -2585,7 +2624,7 @@ export function registerRoutes(
     const home = homes?.for(id) ?? null;
     if (home) return home.setPublicListing(id, grantId, body.listed, await actorNamed(actorId));
     const snapshot = await engine.getSnapshot(id);
-    if (!atLeast(await heldRung(desk, snapshot.project, req.badge!, actorId ?? null, await engine.actorJoins()), "own")) {
+    if (!atLeast(await heldRung(desk, snapshot.project, req.badge!, actorId ?? null, await engine.actorJoins(), await engine.actorKinds()), "own")) {
       return reply.status(403).send({ error: notOwnerMessage(await ownerName(snapshot.project)), code: NOT_OWNER });
     }
     await sourceMutation(req, id);
@@ -2668,7 +2707,7 @@ export function registerRoutes(
      * Checked here rather than in the client, and after the replica forward
      * above, so the home that owns the canvas is the one that answers.
      */
-    if (!atLeast(await heldRung(desk, snapshot.project, req.badge!, actorId ?? null, await engine.actorJoins()), "own")) {
+    if (!atLeast(await heldRung(desk, snapshot.project, req.badge!, actorId ?? null, await engine.actorJoins(), await engine.actorKinds()), "own")) {
       return reply
         .status(403)
         .send({ error: notOwnerMessage(await ownerName(snapshot.project)), code: NOT_OWNER });
@@ -2733,7 +2772,7 @@ export function registerRoutes(
     }
     await desk.putGrant(grant);
     if (live || bars) {
-      const swept = await sweepCanvas(desk, id, snapshot.project.createdBy.id, sweeps.report);
+      const swept = await sweepCanvas(desk, id, snapshot.project.createdBy.id, sweeps.report, await creatorOwnership());
       return { grant, swept } satisfies GrantResponse;
     }
     return { grant } satisfies GrantResponse;
@@ -2797,6 +2836,8 @@ export function registerRoutes(
     project: { createdBy: { id: string } },
   ): Promise<boolean> => {
     if (subject === LINK) return false;
+    const { joined, kinds } = await creatorOwnership();
+    if (kinds[ownerOf(project, joined)] === "agent") return false;
     for (const { badgeId } of await desk.claimants(ownerOf(project))) {
       const holder = await desk.badge(badgeId);
       if (holder && attestationSatisfying(subject, holder.attestations ?? [])) return true;
@@ -3031,7 +3072,7 @@ export function registerRoutes(
     }
     // Revoking is a write to grants, and every write to grants is an owner's
     // (roles phase 2) — the link's off switch included.
-    if (!atLeast(await heldRung(desk, snapshot.project, req.badge!, actorId ?? null, await engine.actorJoins()), "own")) {
+    if (!atLeast(await heldRung(desk, snapshot.project, req.badge!, actorId ?? null, await engine.actorJoins(), await engine.actorKinds()), "own")) {
       return reply
         .status(403)
         .send({ error: notOwnerMessage(await ownerName(snapshot.project)), code: NOT_OWNER });
@@ -3064,7 +3105,7 @@ export function registerRoutes(
     if (written) await desk.putGrant(written);
     // The creator rides along for the floor: turning the link off must not
     // expel the creator's own browser (roles journey 1, step 2).
-    const swept = await sweepCanvas(desk, id, snapshot.project.createdBy.id, sweeps.report);
+    const swept = await sweepCanvas(desk, id, snapshot.project.createdBy.id, sweeps.report, await creatorOwnership());
     /**
      * **What would still admit them**, read off the live rows AFTER the
      * revoke, so the dialog and the CLI can say *they can still enter by the
@@ -3309,6 +3350,7 @@ export function registerRoutes(
     const stuck = refuseAmbiguousHome(reply, homes, "make a space");
     if (stuck) return stuck;
     const actorId = await actingActor(req, body.actorId);
+    if (await refuseAgentOwner(engine, reply, "space", actorId)) return;
     const home = homes?.homeScoped() ?? null;
     if (home) return home.createSpace(name, await actorNamed(actorId));
     if (!actorId) {
@@ -3399,7 +3441,7 @@ export function registerRoutes(
     }
     const snapshot = await engine.getSnapshot(canvasId); // 404 for a canvas that is not here
     await admit(req, canvasId); // the door, since the hook did not ask
-    if (!atLeast(await heldRung(desk, snapshot.project, req.badge!, actorId ?? null, await engine.actorJoins()), "own")) {
+    if (!atLeast(await heldRung(desk, snapshot.project, req.badge!, actorId ?? null, await engine.actorJoins(), await engine.actorKinds()), "own")) {
       return reply
         .status(403)
         .send({ error: notOwnerMessage(await ownerName(snapshot.project)), code: NOT_OWNER });
@@ -3420,7 +3462,7 @@ export function registerRoutes(
     const next: Space = { ...owned.space, canvasIds: [...owned.space.canvasIds, canvasId] };
     await sourceMutation(req, canvasId);
     await desk.putSpace(next);
-    const swept = await sweepCanvas(desk, canvasId, snapshot.project.createdBy.id, sweeps.report);
+    const swept = await sweepCanvas(desk, canvasId, snapshot.project.createdBy.id, sweeps.report, await creatorOwnership());
     return { space: next, swept, reached: 1 } satisfies SpaceCanvasResponse;
   });
 
@@ -3670,6 +3712,7 @@ export function registerRoutes(
     const stuck = refuseAmbiguousHome(reply, homes, "make a group");
     if (stuck) return stuck;
     const actorId = await actingActor(req, body.actorId);
+    if (await refuseAgentOwner(engine, reply, "group", actorId)) return;
     const home = homes?.homeScoped() ?? null;
     if (home) return home.createGroup(name, await actorNamed(actorId));
     if (!actorId) {
@@ -4083,7 +4126,7 @@ export function registerRoutes(
     // whose admission is not edit learns its rung here, with the canvas,
     // instead of discovering it as a refusal per gesture. Absent means edit,
     // so a pre-capability client parsing this response sees nothing new.
-    const held = sourceCaps.get(req) ?? (req.badge ? capabilityIn(req.badge, id) : null);
+    const held = sourceCaps.get(req) ?? (req.badge ? await snapshotOwnIfLegacyAgent(desk, engine, snapshot.project, req.badge, capabilityIn(req.badge, id)) : null);
     if (held !== null && narrowed(held)) {
       return { ...snapshot, capability: held };
     }
@@ -4194,7 +4237,7 @@ export function registerRoutes(
       // Naming an address is entry; an unscoped watch is discovery. Cursors
       // are positions, not a request to widen discovery to every link.
       const allowed = only?.has(canvas.id)
-        ? admitted.has(canvas.id) || Boolean(await admittingGrant(desk, canvas.id, badge, canvas.createdBy.id))
+        ? admitted.has(canvas.id) || Boolean(await admittingGrant(desk, canvas.id, badge, canvas.createdBy.id, desk, "entry", await creatorOwnership()))
         : await mayDiscover(canvas);
       judged.set(canvas.id, allowed);
       /**

@@ -19,7 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
 import type { Actor, ActorBindingRecord, ActorClaimOp } from "@isocan/core";
-import { BADGE_ENDED, elapsedLabel } from "@isocan/core";
+import { agentOwnerMessage, BADGE_ENDED, elapsedLabel, harnessOf, isAgentHarness } from "@isocan/core";
 import { adoptIdentity as adoptStoredIdentity, paths, writeIdentityActor, writeIdentityName } from "@isocan/server";
 import { ApiError } from "./routes.ts";
 import type { DaemonClient } from "./client.ts";
@@ -607,4 +607,43 @@ export async function requireIdentity(client: DaemonClient, home: string): Promi
   const actor = await writeIdentity(home, name);
   console.error(`Hi ${actor.name} — identity saved to ${paths.identityFile(home)}`);
   return actor;
+}
+
+/**
+ * Resolve the human actor who owns rooms/spaces/groups created from this
+ * machine or proxy badge. If `current` is already a person (or unknown to be an
+ * agent), return `current`; if `current` is an agent, resolve `home:person` or
+ * another person claim on the badge, or claim `identity.json` under `home:person`.
+ */
+export async function resolveOwnerActor(
+  client: DaemonClient,
+  home: string,
+  current: Actor,
+  noun: "canvas" | "space" | "group" = "canvas",
+): Promise<Actor> {
+  if (isBadgeUpstream()) return current;
+  await client.ensureDaemon();
+  const [kinds, bindings] = await Promise.all([
+    client.actorKinds().catch(() => null),
+    legacyTolerant(client.actorBindings()).catch(() => null),
+  ]);
+  const isAgent = kinds
+    ? kinds[current.id] === "agent"
+    : bindings?.some((b) => b.actor.id === current.id && isAgentHarness(harnessOf(b.key))) ?? false;
+  if (!isAgent) return current;
+
+  const homePerson = bindings?.find((b) => b.key === HOME_CLAIM_KEY && kinds?.[b.actor.id] !== "agent");
+  if (homePerson) return homePerson.actor;
+  const anyPerson = bindings?.find((b) => {
+    const harness = harnessOf(b.key);
+    return !isAgentHarness(harness) && harness?.toLowerCase() !== "replica" && kinds?.[b.actor.id] !== "agent";
+  });
+  if (anyPerson) return anyPerson.actor;
+
+  const localPerson = await readIdentity(home);
+  if (localPerson) {
+    await reclaimIdentity(client, { actor: localPerson, key: HOME_CLAIM_KEY });
+    return localPerson;
+  }
+  throw new Error(agentOwnerMessage(noun, current.name));
 }

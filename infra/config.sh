@@ -36,12 +36,10 @@
 # domain went into the name.
 PROJECT_ID="${ISOCAN_GCP_PROJECT:-isocan-io-dev}"
 
-# Who pays, and under whom. Both are the user's own — the billing account is a
-# PERSONAL card, which is why README.md's cost section is written the way it
-# is. Overridable so that `isocan-io-prod` (and anyone else's home) walks the
-# same scripts.
-BILLING_ACCOUNT="${ISOCAN_BILLING_ACCOUNT:-01F457-866EA8-5F9590}"
-ORG_ID="${ISOCAN_ORG_ID:-705284693824}"   # glazkov.com
+# Who pays, and under whom. Set via environment variables for your own GCP
+# billing account and organization (optional when billing is linked manually).
+BILLING_ACCOUNT="${ISOCAN_BILLING_ACCOUNT:-}"
+ORG_ID="${ISOCAN_ORG_ID:-}"
 
 # The canvas bucket: blobs, snapshots, oplog archives. Globally unique, and the
 # likelier of the two to collide — the bucket namespace is far more crowded

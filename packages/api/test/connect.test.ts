@@ -113,8 +113,9 @@ describe("connect()", () => {
   it("canvases open by ref off one connection, and the only canvas is the default reach", async () => {
     await claim("acme-board", "acme", "Roster");
     const h = await connect({ port, identity: { session: "acme-board", harness: "acme" } });
+    const owner = (await h.ctx.client.claimActor({ type: "actor.claim", sessionKey: "home:owner", name: "Owner" })).envelope.actor;
     const canvasId = newCanvasId();
-    await h.ctx.client.sendOp(null, h.actor, {
+    await h.ctx.client.sendOp(null, owner, {
       type: "project.create",
       canvasId,
       title: "Acme Panels",
@@ -129,8 +130,9 @@ describe("connect()", () => {
   it("content goes in as a value and the op returns what it made — version, blobHash, place", async () => {
     await claim("acme-board", "acme", "Roster");
     const h = await connect({ port, identity: { session: "acme-board", harness: "acme" } });
+    const owner = (await h.ctx.client.claimActor({ type: "actor.claim", sessionKey: "home:owner", name: "Owner" })).envelope.actor;
     const canvasId = newCanvasId();
-    await h.ctx.client.sendOp(null, h.actor, {
+    await h.ctx.client.sendOp(null, owner, {
       type: "project.create",
       canvasId,
       title: "Acme Panels",
@@ -189,8 +191,9 @@ describe("connect()", () => {
   it("unreachable is a typed refusal, not a stack trace", async () => {
     await claim("acme-board", "acme", "Roster");
     const h = await connect({ port, identity: { session: "acme-board", harness: "acme" } });
+    const owner = (await h.ctx.client.claimActor({ type: "actor.claim", sessionKey: "home:owner", name: "Owner" })).envelope.actor;
     const canvasId = newCanvasId();
-    await h.ctx.client.sendOp(null, h.actor, {
+    await h.ctx.client.sendOp(null, owner, {
       type: "project.create",
       canvasId,
       title: "Acme Panels",

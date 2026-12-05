@@ -135,6 +135,12 @@ async function hasStore(): Promise<boolean> {
 
 describe("declaring the mode", () => {
   it("ISOCAN_DIRECT=<url> works the canvas with no daemon and no replica", async () => {
+    const person = await isocan(["identity", "--home", "--name", "Nico"], {
+      ISOCAN_DIRECT: homeUrl,
+      CLAUDE_CODE_SESSION_ID: "",
+    });
+    expect(person.code, person.stderr).toBe(0);
+
     // `--name` without `--session`: naming the agent, not binding the
     // directory. `identity --session` in a fresh directory would CREATE a
     // canvas, and this test is about the one it makes on purpose.
@@ -391,6 +397,11 @@ describe("files, with nowhere to keep them", () => {
    * test in this file still passed.
    */
   it("uploads, downloads and re-versions a file with no local store", async () => {
+    const person = await isocan(["identity", "--home", "--name", "Nico"], {
+      ISOCAN_DIRECT: homeUrl,
+      CLAUDE_CODE_SESSION_ID: "",
+    });
+    expect(person.code, person.stderr).toBe(0);
     await isocan(["identity", "--name", "Sonia", "--session"], { ISOCAN_DIRECT: homeUrl });
     const svg = (size: number) =>
       `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"></svg>`;

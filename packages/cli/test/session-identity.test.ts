@@ -100,6 +100,10 @@ const registry = async (): Promise<{
   return { claims };
 };
 
+/** Session claims excluding `home:person` (claimed when binding a directory canvas for the human owner). */
+const sessionKeys = (r: { claims: Record<string, unknown> }): string[] =>
+  Object.keys(r.claims).filter((k) => k !== "home:person");
+
 /**
  * Put a claim in the past. The claims table lives in the daemon's memory, so
  * aging a binding means editing the desk's snapshot UNDER a stopped daemon
@@ -140,11 +144,30 @@ describe("two agents in one directory", () => {
     expect((await asAgent(claude("s-1"), "whoami")).stdout).toContain("Kenny");
     expect((await asAgent(claude("s-2"), "whoami")).stdout).toContain("Isaac");
 
-    await asAgent(claude("s-1"), "canvas", "create", "Kenny's Canvas");
-    await asAgent(claude("s-2"), "canvas", "create", "Isaac's Canvas");
-    const by = Object.fromEntries((await canvases()).map((p) => [p.title, p.createdBy.name]));
-    expect(by["Kenny's Canvas"]).toBe("Kenny");
-    expect(by["Isaac's Canvas"]).toBe("Isaac");
+    const kennyCanvas = await asAgent(claude("s-1"), "canvas", "create", "Kenny's Canvas");
+    expect(kennyCanvas.code, kennyCanvas.stderr).toBe(0);
+    const isaacCanvas = await asAgent(claude("s-2"), "canvas", "create", "Isaac's Canvas");
+    expect(isaacCanvas.code, isaacCanvas.stderr).toBe(0);
+
+    // Canvas ownership always belongs to the human, while ops by each agent carry their own actor.
+    const list = await canvases();
+    const by = Object.fromEntries(list.map((p) => [p.title, p.createdBy.name]));
+    expect(by["Kenny's Canvas"]).toBe("Nico");
+    expect(by["Isaac's Canvas"]).toBe("Nico");
+
+    const kc = list.find((p) => p.title === "Kenny's Canvas")!;
+    const ic = list.find((p) => p.title === "Isaac's Canvas")!;
+    expect((await asAgent(claude("s-1"), "comment", "add", "hi from kenny", "--at", "0,0", "--canvas", kc.id)).code).toBe(0);
+    expect((await asAgent(claude("s-2"), "comment", "add", "hi from isaac", "--at", "0,0", "--canvas", ic.id)).code).toBe(0);
+    const headers = await badgeHeaders();
+    const authorOf = async (canvasId: string) =>
+      Object.values(
+        ((await fetch(`${base}/api/projects/${canvasId}/canvas`, { headers }).then((r) =>
+          r.json(),
+        )) as { canvas: { threads: Record<string, { createdBy: { name: string } }> } }).canvas.threads,
+      ).map((t) => t.createdBy.name);
+    expect(await authorOf(kc.id)).toEqual(["Kenny"]);
+    expect(await authorOf(ic.id)).toEqual(["Isaac"]);
 
     // The one file they share is untouched: no directory identity was written.
     await expect(fs.access(path.join(work, ".isocan", "identity.json"))).rejects.toThrow();
@@ -186,7 +209,7 @@ describe("a session is a key, not a person", () => {
     expect(idOf(back.stdout)).toBe(kenny);
 
     // One actor is one session: the abandoned key no longer speaks as Kenny.
-    expect(Object.keys((await registry()).claims)).toEqual(["claude-code:s-9"]);
+    expect(sessionKeys(await registry())).toEqual(["claude-code:s-9"]);
   });
 
   it("--as is refused while the actor is visibly somebody", async () => {
@@ -402,7 +425,7 @@ describe("harnesses isocan has not met", () => {
       "Sonia",
       "--session",
     );
-    expect(Object.keys((await registry()).claims)).toEqual(["isocan:own-1"]);
+    expect(sessionKeys(await registry())).toEqual(["isocan:own-1"]);
   });
 
   it("config.json adopts a harness isocan never shipped", async () => {
@@ -413,7 +436,7 @@ describe("harnesses isocan has not met", () => {
     const out = await asAgent({ ANTIGRAVITY_CONVO: "j-1" }, "identity", "--name", "Cana", "--session");
     expect(out.code).toBe(0);
     expect(out.stdout).toContain("(antigravity session)"); // and the typo alongside it was ignored
-    expect(Object.keys((await registry()).claims)).toEqual(["antigravity:j-1"]);
+    expect(sessionKeys(await registry())).toEqual(["antigravity:j-1"]);
     expect((await asAgent({ ANTIGRAVITY_CONVO: "j-1" }, "whoami")).stdout).toContain("Cana");
   });
 });
@@ -428,7 +451,7 @@ describe("one name, one agent", () => {
 
     expect(second.code).not.toBe(0);
     expect(second.stderr).toContain("taken here");
-    expect(Object.keys((await registry()).claims)).toEqual(["claude-code:s-1"]);
+    expect(sessionKeys(await registry())).toEqual(["claude-code:s-1"]);
     // And the loser is still nobody, rather than quietly being the winner.
     expect((await asAgent(claude("s-2"), "whoami")).stdout).not.toContain("Kenny");
   });

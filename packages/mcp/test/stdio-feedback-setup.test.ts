@@ -51,9 +51,10 @@ it("releases stalled identity and known-ID admission HTTP on stdio timeout and c
   const proxyAddress = proxy.address();
   const origin = `http://127.0.0.1:${typeof proxyAddress === "object" && proxyAddress ? proxyAddress.port : 0}`;
   const routes = new DaemonClient(origin, home);
-  const actor = (await routes.claimActor({ type: "actor.claim", sessionKey: "mcp:setup", name: "Acme Setup" })).envelope.actor;
+  await routes.claimActor({ type: "actor.claim", sessionKey: "mcp:setup", name: "Acme Setup" });
+  const owner = (await routes.claimActor({ type: "actor.claim", sessionKey: "home:owner", name: "Acme Owner" })).envelope.actor;
   const canvas = newCanvasId();
-  await routes.sendOp(null, actor, { type: "project.create", canvasId: canvas, title: "Acme setup", groupMode: "groups" });
+  await routes.sendOp(null, owner, { type: "project.create", canvasId: canvas, title: "Acme setup", groupMode: "groups" });
   const env: Record<string, string> = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined));
   for (const key of harnessVars) delete env[key];
   Object.assign(env, { ISOCAN_HOME: home, ISOCAN_DIRECT: origin });

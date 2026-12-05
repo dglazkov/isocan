@@ -64,6 +64,8 @@ import {
   mergeJoins,
   actorMarks,
   actorKinds,
+  AGENT_OWNER,
+  agentOwnerMessage,
   personIntoAgent,
   actorNames,
   allocateName,
@@ -1308,6 +1310,16 @@ export class Engine {
         isSystemActor(request.actor.id) &&
         (request.op.type === "thread.create" || request.op.type === "thread.reply");
       if (!systemComment) await this.requireActor(request.badgeId, request.actor.id);
+      if (request.op.type === "project.create") {
+        const { registry } = await this.actors(true);
+        const ownerId = resolveActor(registry.joined, request.actor.id);
+        if (actorKinds(registry)[ownerId] === "agent") {
+          throw new OpValidationError(
+            AGENT_OWNER,
+            agentOwnerMessage("canvas", actorNames(registry)[ownerId] ?? request.actor.name),
+          );
+        }
+      }
       /**
        * **Which home this op goes to, resolved once** (phase 10.3).
        *
@@ -3175,6 +3187,14 @@ export class Engine {
     op: Operation & { type: "project.create" },
     personalBirth?: PersonalSourceRecord,
   ): Promise<LogEntry> {
+    const { registry } = await this.actors(true);
+    const ownerId = resolveActor(registry.joined, request.actor.id);
+    if (actorKinds(registry)[ownerId] === "agent") {
+      throw new OpValidationError(
+        AGENT_OWNER,
+        agentOwnerMessage("canvas", actorNames(registry)[ownerId] ?? request.actor.name),
+      );
+    }
     const reserved = await this.desk.personalSource(op.canvasId);
     if (reserved || await this.desk.personalReplica(op.canvasId)) {
       const joins = await this.actorJoins();

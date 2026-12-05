@@ -18,7 +18,14 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { describe, expect, it } from "vitest";
-import { BUILT_IN_TOOLS, moduleToolName } from "@isocan/mcp";
+import {
+  BUILT_IN_TOOLS,
+  auditMcpCatalogBudget,
+  buildMcpToolConfig,
+  inspectMcpCatalog,
+  moduleToolName,
+  type McpModule,
+} from "@isocan/mcp";
 import { CLI_MODULES } from "../src/modules.ts";
 import type { CliHost } from "../src/modulehost.ts";
 
@@ -88,5 +95,23 @@ describe("module MCP tools", () => {
     expect(action).toContain("CLI_MODULES");
     expect(action).toContain("runtimeModules");
     expect(action).toMatch(/serveStdio\(\{[^}]*modules/);
+  });
+
+  it("keeps the full built-in + CLI_MODULES MCP catalog within effective eager/lazy token budget (OS1 ADR 0332/0335)", async () => {
+    const mcpModules: McpModule[] = CLI_MODULES.filter((m) => (m.tools?.length ?? 0) > 0).map((m) => ({
+      name: m.core.name,
+      tools: m.tools!,
+    }));
+    const { tools } = await inspectMcpCatalog(mcpModules);
+    const eagerNames = new Set(Object.keys(buildMcpToolConfig(mcpModules)));
+    const report = auditMcpCatalogBudget(tools, {
+      eagerNames,
+      tokenCeiling: 14_000,
+      singleToolByteCeiling: 4_096,
+    });
+    expect(report.violations).toEqual([]);
+    expect(report.toolCount).toBe(BUILT_IN_TOOLS.length + mcpModules.reduce((n, m) => n + m.tools.length, 0));
+    expect(report.lazyCount).toBeGreaterThanOrEqual(10);
+    expect(report.effectiveTokens).toBeLessThanOrEqual(14_000);
   });
 });

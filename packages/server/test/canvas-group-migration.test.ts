@@ -43,7 +43,7 @@ beforeEach(async () => {
   desk = new FileDesk(home); await desk.init();
   const badge = mintBadge("bearer"); badgeId = badge.record.badgeId; await desk.put(badge.record);
   engine = new Engine(store, desk);
-  for (const actor of [a, b, c]) await engine.claim({ badgeId, op: { type: "actor.claim", sessionKey: `test:${actor.id}`, as: actor.id, name: actor.name } });
+  for (const actor of [a, b, c]) await engine.claim({ badgeId, op: { type: "actor.claim", sessionKey: `home:${actor.id}`, as: actor.id, name: actor.name } });
   await post({ type: "project.create", canvasId, title: "Acme", groupMode: "legacy" });
 });
 afterEach(async () => { await desk.close(); await store.close(); await fs.rm(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });

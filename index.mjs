@@ -161,6 +161,7 @@ export const {
   requireIdentity,
   resolveExplicitIdentity,
   resolveIdentity,
+  resolveOwnerActor,
   resolved,
   retireStrandedIdentities,
   writeIdentity,

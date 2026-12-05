@@ -96,8 +96,9 @@ async function opened(): Promise<{
     await client.claimActor({ type: "actor.claim", sessionKey: "acme:acme-other", name: "Other" })
   ).envelope.actor;
   const h = await connect({ port, identity: { session: "acme-watch", harness: "acme" } });
+  const owner = (await client.claimActor({ type: "actor.claim", sessionKey: "home:owner", name: "Owner" })).envelope.actor;
   const canvasId = newCanvasId();
-  await h.ctx.client.sendOp(null, h.actor, {
+  await h.ctx.client.sendOp(null, owner, {
     type: "project.create",
     canvasId,
     title: "Acme Panels",

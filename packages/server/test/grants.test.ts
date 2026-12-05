@@ -713,7 +713,7 @@ describe("a free name, for a badge that has been nowhere", () => {
   }
   async function canvasHeldBy(name: string): Promise<void> {
     const isaac = { id: "usr_isaac", name };
-    await owner.speakAs(isaac, "test:isaac");
+    await owner.speakAs(isaac, "home:isaac");
     const made = await op(owner, {
       canvasId: null,
       actor: isaac,

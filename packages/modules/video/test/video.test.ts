@@ -136,7 +136,7 @@ function authHeaders(badge: StoredBadge, json = false): Record<string, string> {
   };
 }
 
-async function mintEditor(base: string, sessionKey = "test:acme-video"): Promise<{ badge: StoredBadge; actor: Actor }> {
+async function mintEditor(base: string, sessionKey = "home:acme-video"): Promise<{ badge: StoredBadge; actor: Actor }> {
   const knocked = await askTheDoor(base);
   if (!("badge" in knocked)) throw new Error(`door refused: ${knocked.refused.error}`);
   const { badge } = knocked;
@@ -475,7 +475,7 @@ describe("@isocan/video server route + home-polled async job runner", () => {
       modules: { video: { key: () => SECRET_KEY, fetch: fakeFetch } },
     });
     const base = daemonBase(daemon);
-    const editor = await mintEditor(base, "test:acme-video-fail");
+    const editor = await mintEditor(base, "home:acme-video-fail");
     const canvasId = await createCanvas(base, editor.badge, editor.actor);
 
     const startRes = await fetch(`${base}${VIDEO_GENERATE_ROUTE}`, {

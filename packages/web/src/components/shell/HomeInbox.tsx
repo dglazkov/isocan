@@ -18,6 +18,10 @@ import "./HomeInbox.css";
 import { useMemo, useState, type FormEvent } from "react";
 import { ago, type Actor, type Canvas } from "@isocan/core";
 import {
+  HOME_INBOX_INITIAL_CAP,
+  sliceInboxItems,
+} from "@isocan/core/home-activity";
+import {
   buildInlineReplyPayload,
   homeInboxFromResponse,
   type AskedAgentPresence,
@@ -55,6 +59,7 @@ const KIND_LABEL: Record<HomeInboxItem["kind"], string> = {
 export function HomeInbox({ actor, canvases = [], askedAgents = [], model: modelOverride, onReply }: HomeInboxProps) {
   const store = useInboxStore();
   const [collapsed, setCollapsed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sending, setSending] = useState<Record<string, boolean>>({});
   const [sent, setSent] = useState<Record<string, boolean>>({});
@@ -80,6 +85,7 @@ export function HomeInbox({ actor, canvases = [], askedAgents = [], model: model
   if (model.items.length === 0) return null;
 
   const now = Date.now();
+  const slice = sliceInboxItems(model.items, expanded);
 
   async function submitReply(e: FormEvent, item: HomeInboxItem): Promise<void> {
     e.preventDefault();
@@ -126,8 +132,12 @@ export function HomeInbox({ actor, canvases = [], askedAgents = [], model: model
       </button>
 
       {!collapsed && (
-        <div className="shell-home-inbox-list">
-          {model.items.map((item) => {
+        <>
+        <div
+          className="shell-home-inbox-list"
+          data-scrollable={slice.scrollable ? "true" : "false"}
+        >
+          {slice.visible.map((item) => {
             const draft = drafts[item.id] ?? "";
             const isSending = Boolean(sending[item.id]);
             const wasSent = Boolean(sent[item.id]);
@@ -176,6 +186,18 @@ export function HomeInbox({ actor, canvases = [], askedAgents = [], model: model
             );
           })}
         </div>
+        {slice.total > HOME_INBOX_INITIAL_CAP && (
+          <div className="shell-home-inbox-footer">
+            <button
+              type="button"
+              className="shell-home-inbox-more"
+              onClick={() => setExpanded((was) => !was)}
+            >
+              {expanded ? "Show less" : `Show ${slice.hiddenCount} more`}
+            </button>
+          </div>
+        )}
+        </>
       )}
     </section>
   );

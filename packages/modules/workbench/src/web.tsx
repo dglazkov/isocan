@@ -54,13 +54,15 @@ export function SessionCard({ item, blobHash, readText }: RendererFacts) {
   const driver = payload?.driver ?? item?.properties[WORKBENCH_PROPS.driver] ?? "session";
   const status = payload?.status ?? item?.properties[WORKBENCH_PROPS.status] ?? "running";
   const handle = payload?.handle ?? item?.properties["station.handle"];
-  const workspace = payload?.workspace ?? item?.properties[WORKBENCH_PROPS.workspace];
+  const isShared = item?.properties["workbench.shared"] === "true";
+  const workspace = isShared ? undefined : (payload?.workspace ?? item?.properties[WORKBENCH_PROPS.workspace]);
 
   return (
     <div
       className="workbench-session-card"
       data-driver={driver}
       data-status={status}
+      data-shared={isShared ? "true" : undefined}
       style={{
         display: "flex",
         flexDirection: "column",
@@ -75,7 +77,9 @@ export function SessionCard({ item, blobHash, readText }: RendererFacts) {
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 12 }}>
         <span style={{ opacity: 0.75 }}>{driver}</span>
-        <span style={{ padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,0.08)" }}>{status}</span>
+        <span style={{ padding: "2px 8px", borderRadius: 999, background: "rgba(255,255,255,0.08)" }}>
+          {isShared ? "owner session (read-only)" : status}
+        </span>
       </div>
       <div style={{ fontWeight: 600, fontSize: 14 }}>{payload?.title ?? item?.title ?? "Agent Session"}</div>
       {handle ? <div style={{ fontSize: 12, opacity: 0.8 }}>@{handle}</div> : null}

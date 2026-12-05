@@ -15,7 +15,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { applyOperation, applyGroupChange, blobsNamedBy, groupAim, buildRecap, harvestPreferences, captureGroupExpectations, GroupConflictError, groupArrangeAction, groupCellBox, groupDropPolicy, groupDropTarget, groupFitAction, groupGridNeedsRoom, groupPreviewBoxes, groupAncestors, groupChildren, groupContentBox, groupDescendants, groupFitBox, groupRemoveAction, groupResizeBox, groupScopedRoot, groupScopeRoots, groupSelectionRoots, groupTransform, groupTransformClosure, groupWrapAction, invertOperation, itemsTouchedBy, majors, resolveCanvasGroupRequest, resolveGroupOperation, validateGroupForest, weightOf } from "../src/index.ts";
+import { applyOperation, applyGroupChange, blobsNamedBy, groupAim, buildRecap, formatRemovePlacementNote, harvestPreferences, captureGroupExpectations, GroupConflictError, groupArrangeAction, groupCellBox, groupDropPolicy, groupDropTarget, groupFitAction, groupGridNeedsRoom, groupPreviewBoxes, groupAncestors, groupChildren, groupContentBox, groupDescendants, groupFitBox, groupRemoveAction, groupResizeBox, groupScopedRoot, groupScopeRoots, groupSelectionRoots, groupTransform, groupTransformClosure, groupWrapAction, invertOperation, itemsTouchedBy, majors, resolveCanvasGroupRequest, resolveGroupOperation, validateGroupForest, weightOf } from "../src/index.ts";
 import type { CanvasState, GroupAction, GroupBox, GroupChange, GroupOperation, LogEntry, Operation } from "../src/index.ts";
 import { activityOpType, lensActs, opWords } from "../src/index.ts";
 
@@ -604,5 +604,44 @@ describe("⌘-drag out: one transform with containerId", () => {
     const back = undo(out.state, out.inverse);
     expect(back.canvas.items.a?.containerId).toBe("g");
     expect(boxes(back)).toEqual(boxes(before));
+  });
+});
+
+describe("surviving-group remove placement (OS1 0f3c842e / 7292a0e6)", () => {
+  it("refits surviving donor groups and moves freed members just outside them in one undo", () => {
+    let state = ordinary(card(), "b", { x: 560, y: 200, width: 400, height: 400 });
+    state = wrap(state, "g", ["a", "b"]).state;
+    const before = state;
+    const removed = change(state, groupRemoveAction(state.canvas, ["a"], false, true));
+    const donor = removed.state.canvas.items.g!;
+    const freed = removed.state.canvas.items.a!;
+    expect(freed.containerId).toBeUndefined();
+    expect(groupChildren(removed.state.canvas, "g").map((c) => c.id)).toEqual(["b"]);
+    // Donor refitted tightly around remaining member `b` (no longer covering `a`'s old x=100).
+    expect(donor.x).toBeGreaterThan(before.canvas.items.g!.x);
+    // Freed member sits cleanly outside the surviving donor's right edge.
+    expect(freed.x).toBeGreaterThanOrEqual(donor.x + donor.width);
+    expect(undo(removed.state, removed.inverse).canvas.items).toEqual(before.canvas.items);
+  });
+
+  it("leaves members in place when removing empties the donor group, and spreads overlapping freed members", () => {
+    const single = wrap(card(), "solo", ["a"]).state;
+    const emptied = change(single, groupRemoveAction(single.canvas, ["a"], false, true));
+    expect(emptied.state.canvas.items.a).toMatchObject({ x: 100, y: 200 });
+
+    // Overlapping freed pair from a surviving 3-item group spreads horizontally without overlap.
+    let stacked = ordinary(card(), "b", { x: 110, y: 210, width: 200, height: 200 });
+    stacked = ordinary(stacked, "c", { x: 600, y: 200, width: 200, height: 200 });
+    stacked = wrap(stacked, "g", ["a", "b", "c"]).state;
+    const freed = change(stacked, groupRemoveAction(stacked.canvas, ["a", "b"], false, true));
+    const aBox = freed.state.canvas.items.a!;
+    const bBox = freed.state.canvas.items.b!;
+    expect(bBox.x).toBeGreaterThanOrEqual(aBox.x + aBox.width);
+  });
+
+  it("formats moved-outside vs kept-place notes accurately", () => {
+    expect(formatRemovePlacementNote(0, 2)).toBe("2 items left their group and kept their place.");
+    expect(formatRemovePlacementNote(1, 0)).toBe("1 item left their group and moved just outside it.");
+    expect(formatRemovePlacementNote(2, 1)).toBe("2 items left their group and moved just outside it; 1 item kept their place.");
   });
 });

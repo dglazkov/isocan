@@ -127,7 +127,7 @@ function authHeaders(badge: StoredBadge, json = false): Record<string, string> {
   };
 }
 
-async function mintEditor(base: string, sessionKey = "test:acme-research"): Promise<{ badge: StoredBadge; actor: Actor }> {
+async function mintEditor(base: string, sessionKey = "home:acme-research"): Promise<{ badge: StoredBadge; actor: Actor }> {
   const knocked = await askTheDoor(base);
   if (!("badge" in knocked)) throw new Error(`door refused: ${knocked.refused.error}`);
   const { badge } = knocked;
@@ -307,7 +307,7 @@ describe("@isocan/research server route + home-polled job runner", () => {
       modules: { research: { key: () => SECRET_KEY, fetch: fakeFetch } },
     });
     const base = daemonBase(daemon);
-    const editor = await mintEditor(base, "test:acme-research-fail");
+    const editor = await mintEditor(base, "home:acme-research-fail");
     const canvasId = await createCanvas(base, editor.badge, editor.actor);
 
     const startRes = await fetch(`${base}${RESEARCH_RUN_ROUTE}`, {

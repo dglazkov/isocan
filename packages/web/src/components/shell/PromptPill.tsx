@@ -28,6 +28,7 @@ import {
   type KeyboardEvent,
 } from "react";
 import type { Actor } from "@isocan/core";
+import { describeGcertStatus, type GcertStatusInput } from "@isocan/core/failures";
 import { postToMain } from "../../lib/mainthread.ts";
 import { chatHiddenNow, openPanel } from "../../lib/panels.ts";
 import { loadExperiments, modules } from "../../modules.ts";
@@ -95,6 +96,10 @@ export interface PromptPillProps {
   onSubmit?: (payload: { body: string; attachedIds: string[]; slashCommand?: string }) => Promise<unknown> | unknown;
   /** Optional dock change callback. */
   onDockChange?: (dock: PromptDock) => void;
+  /** Optional corp-auth (`gcert`) health for proactive `<2h` warnings and offline recovery popover (OS1 `fa11a206`). */
+  gcertStatus?: GcertStatusInput;
+  /** Callback triggered by "Check connection" inside the offline/gcert recovery popover. */
+  onCheckConnection?: () => void;
   placeholder?: string;
 }
 
@@ -122,6 +127,8 @@ export function PromptPill({
   sharedCanvas = false,
   onSubmit,
   onDockChange,
+  gcertStatus,
+  onCheckConnection,
   placeholder = "Ask the canvas…",
 }: PromptPillProps) {
   const formId = useId();
@@ -131,6 +138,8 @@ export function PromptPill({
   const [body, setBody] = useState("");
   const [activeSlash, setActiveSlash] = useState<string | null>(null);
   const [slashNotice, setSlashNotice] = useState<string | null>(null);
+  const [authRecoveryOpen, setAuthRecoveryOpen] = useState(false);
+  const [authCopied, setAuthCopied] = useState(false);
   const [sending, setSending] = useState(false);
   const [focused, setFocused] = useState(false);
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
@@ -369,6 +378,21 @@ export function PromptPill({
 
   const isFolded = folded && !voiceActive;
   const typing = !isFolded && !voiceActive && (body.trim() !== "" || activeSlash !== null);
+  const authHealth = useMemo(
+    () => (gcertStatus ? describeGcertStatus(gcertStatus) : null),
+    [gcertStatus],
+  );
+  const showAuthPill = authHealth !== null && authHealth.level !== "ok";
+
+  async function copyGcertCommand(): Promise<void> {
+    if (!authHealth) return;
+    try {
+      await navigator.clipboard?.writeText(authHealth.command);
+      setAuthCopied(true);
+    } catch {
+      setAuthCopied(false);
+    }
+  }
 
   return (
     <div className="shell-prompt-wrap" data-dock={dock}>
@@ -380,6 +404,38 @@ export function PromptPill({
         data-dock={dock}
         data-voice-active={voiceActive ? "true" : "false"}
       >
+        {showAuthPill && authHealth && (
+          <div className="shell-auth-wrap">
+            <button
+              type="button"
+              className="shell-auth-pill"
+              data-level={authHealth.level}
+              aria-expanded={authRecoveryOpen}
+              onClick={() => {
+                setAuthRecoveryOpen((prev) => !prev);
+                setAuthCopied(false);
+              }}
+            >
+              {authHealth.headline}
+            </button>
+            {authRecoveryOpen && (
+              <div className="shell-auth-popover" role="dialog" aria-label="Corp authentication recovery">
+                <p className="shell-auth-detail">{authHealth.detail}</p>
+                <div className="shell-auth-cmd-row">
+                  <code>{authHealth.command}</code>
+                  <button type="button" className="btn quiet" onClick={() => void copyGcertCommand()}>
+                    {authCopied ? "Copied" : "Copy"}
+                  </button>
+                  {onCheckConnection && (
+                    <button type="button" className="btn primary" onClick={onCheckConnection}>
+                      Check connection
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         {!isFolded && chips.length > 0 && (
           <div className="shell-prompt-chips" aria-label="Selected items">
             {chips.map((chip) => (

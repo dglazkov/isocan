@@ -26,7 +26,7 @@ import { agentSessionOf, machineAgentKey } from "./agent-key.ts";
 import { readRcAgents, upsertRcAgent } from "./rc-rows.ts";
 import { statSync } from "node:fs";
 import { keysFile, migrateVoiceKey, removeKey, resolveKeyAsync, writeKey } from "@isocan/core/keystore";
-import { ApiError, connect, matchRef, type CanvasHandle, type ListedItem } from "@isocan/api";
+import { ApiError, connect, matchRef, resolveOwnerActor, type CanvasHandle, type ListedItem } from "@isocan/api";
 import {
   besideBox,
   CANVAS_GROUPS_REQUIRED,
@@ -3587,7 +3587,8 @@ export async function startVoiceServer(options: VoiceServerOptions): Promise<{
         }
         const canvasId = newCanvasId();
         try {
-          await target.canvas.ctx.client.sendOp(null, target.canvas.ctx.actor, {
+          const owner = await resolveOwnerActor(target.canvas.ctx.client, target.canvas.ctx.home, target.canvas.ctx.actor);
+          await target.canvas.ctx.client.sendOp(null, owner, {
             type: "project.create",
             canvasId,
             title,
@@ -4462,8 +4463,10 @@ export async function startVoiceServer(options: VoiceServerOptions): Promise<{
               try {
                 /* Home-scoped, exactly as `isocan canvas create` sends it:
                    the envelope names no canvas, because the canvas does not
-                   exist until this op makes it. */
-                const ack = await target.canvas.ctx.client.sendOp(null, target.canvas.ctx.actor, {
+                   exist until this op makes it — owned by the person, not
+                   the agent. */
+                const owner = await resolveOwnerActor(target.canvas.ctx.client, target.canvas.ctx.home, target.canvas.ctx.actor);
+                const ack = await target.canvas.ctx.client.sendOp(null, owner, {
                   type: "project.create",
                   canvasId,
                   title,

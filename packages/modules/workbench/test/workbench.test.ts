@@ -190,7 +190,7 @@ async function setupDaemonWithDrivers() {
     body: JSON.stringify({
       canvasId: null,
       actor: { id: "", name: "Acme Tester" },
-      op: { type: "actor.claim", sessionKey: "test:acme-workbench", name: "Acme Tester" },
+      op: { type: "actor.claim", sessionKey: "home:acme-workbench", name: "Acme Tester" },
     }),
   });
   const claimed = (await claimRes.json()) as { envelope: { actor: Actor } };

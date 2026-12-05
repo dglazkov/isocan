@@ -114,6 +114,59 @@ export function isSafeObjectKey(key: string): boolean {
   return !UNSAFE_OBJECT_KEYS.has(key);
 }
 
+/** Own-property lookup on plain dictionaries keyed by untrusted strings (OS1 `e993c21d`). */
+export function ownGet<T>(record: Readonly<Record<string, T>>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(record, key) ? record[key] : undefined;
+}
+
+/** Synchronous retry attempt mark visible to fetch wrappers/telemetry (OS1 `e3f0d21a`, `a77f1e81`). */
+interface RetryAttemptMark {
+  attempt: number;
+  retriesLeft: number;
+  signal?: AbortSignal | null | undefined;
+}
+
+let activeRetryAttempt: RetryAttemptMark | null = null;
+
+/**
+ * Invoke `fn` with `mark` visible to {@link peekRetryAttempt} synchronously
+ * upon entry (before the first `await`), without mutating caller `RequestInit`.
+ */
+export function runWithRetryMark<T>(mark: RetryAttemptMark, fn: () => T): T {
+  const prev = activeRetryAttempt;
+  activeRetryAttempt = mark;
+  try {
+    return fn();
+  } finally {
+    activeRetryAttempt = prev;
+  }
+}
+
+/** Current retry attempt mark for a fetch call being entered right now, else `null`. */
+export function peekRetryAttempt(): RetryAttemptMark | null {
+  return activeRetryAttempt;
+}
+
+/** True for transient gateway HTTP statuses that bounded retries may recover. */
+function isTransientGatewayStatus(status: number): boolean {
+  return status === 502 || status === 503 || status === 504;
+}
+
+/**
+ * True when a retrying fetch wrapper will attempt another try after this
+ * outcome, so telemetry should log a warning rather than a final API error.
+ * Aborted requests are never retried, so their network `TypeError` is final
+ * and must be recorded (OS1 `a77f1e81`).
+ */
+export function willRetryAfter(
+  mark: RetryAttemptMark | null,
+  outcome: { status?: number; error?: unknown },
+): boolean {
+  if (!mark || mark.retriesLeft <= 0) return false;
+  if (outcome.status !== undefined) return isTransientGatewayStatus(outcome.status);
+  return outcome.error instanceof TypeError && !mark.signal?.aborted;
+}
+
 function subjectLabel(input: FailureInput): string {
   const parts = [input.provider, input.model].filter((part): part is string => Boolean(part?.trim()));
   return parts.length > 0 ? parts.join(" / ") : "Request";
@@ -259,6 +312,21 @@ export function describeFailure(input: FailureInput): PlainFailure {
     };
   }
 
+  // 6a. Sticky MCP transport disconnect (OS1 ADR 0332 / 40c15044)
+  if (
+    kind === "mcp-disconnected" ||
+    code === "mcp-disconnected" ||
+    /\bmcp\b.*\b(disconnected|connection closed|closed)\b/i.test(detail)
+  ) {
+    return {
+      headline: "Canvas MCP connection lost",
+      why: detail || "The MCP client connection to the canvas server closed.",
+      next: "Stop canvas work for this turn and tell the user; reconnecting or restarting the host MCP session is required.",
+      actions: [{ id: "status", label: "Check daemon status", command: "isocan status" }],
+      retryable: false,
+    };
+  }
+
   // 6. Upstream / transient server failure
   if (
     kind === "unavailable" ||
@@ -305,6 +373,82 @@ export function formatFailureForGraph(failure: PlainFailure): string {
   return `(FAILED: ${failure.headline} — ${failure.why})`;
 }
 
+/** Proactive warning threshold (seconds) before `gcert` expires (OS1 ADR 0323 amendment `fa11a206`). */
+const GCERT_WARN_THRESHOLD_SEC = 2 * 60 * 60;
+
+/** Input for `describeGcertStatus` classifying corp-auth expiry and offline recovery state. */
+export interface GcertStatusInput {
+  /** Seconds remaining on the current LOAS/CorpSSH cert, or `null`/`undefined` when unknown. */
+  readonly remainingSec?: number | null;
+  /** True when the 1P/corp home or bridge is currently unreachable. */
+  readonly offline?: boolean;
+  /** True when the workstation was previously paired/connected (shows recovery steps even when `remainingSec` is unknown). */
+  readonly previouslyConnected?: boolean;
+}
+
+/** Classified corp-auth (`gcert`) health returned by `describeGcertStatus`. */
+interface GcertStatus {
+  readonly level: "ok" | "expiring" | "offline";
+  readonly headline: string;
+  readonly detail: string;
+  readonly command: string;
+  readonly remainingSec?: number;
+}
+
+/**
+ * Classify corp-auth (`gcert`) health for proactive `<2h` expiry warnings and
+ * clickable offline recovery popovers (OS1 ADR 0323 amendment `fa11a206`, `8256659e`).
+ */
+export function describeGcertStatus(input: GcertStatusInput): GcertStatus {
+  const remaining =
+    typeof input.remainingSec === "number" && Number.isFinite(input.remainingSec)
+      ? Math.max(0, Math.floor(input.remainingSec))
+      : null;
+
+  if (input.offline && (input.previouslyConnected || remaining === 0)) {
+    return {
+      level: "offline",
+      headline: "Corp connection offline",
+      detail:
+        remaining === 0
+          ? "Your corp certificate expired. Refresh credentials, then re-check the connection."
+          : "Could not reach your corp home or bridge — your certificate may have expired.",
+      command: "gcert",
+      ...(remaining !== null ? { remainingSec: remaining } : {}),
+    };
+  }
+
+  if (remaining !== null && remaining <= 0) {
+    return {
+      level: "offline",
+      headline: "Corp auth expired",
+      detail: "Your corp certificate has expired. Run `gcert` to refresh credentials.",
+      command: "gcert",
+      remainingSec: 0,
+    };
+  }
+
+  if (remaining !== null && remaining < GCERT_WARN_THRESHOLD_SEC) {
+    const mins = Math.max(1, Math.ceil(remaining / 60));
+    const label = mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+    return {
+      level: "expiring",
+      headline: `Corp auth expires in ${label}`,
+      detail: "Refresh your corp certificate soon so live work does not pause mid-turn.",
+      command: "gcert",
+      remainingSec: remaining,
+    };
+  }
+
+  return {
+    level: "ok",
+    headline: "Corp auth active",
+    detail: "Credentials are valid.",
+    command: "gcert",
+    ...(remaining !== null ? { remainingSec: remaining } : {}),
+  };
+}
+
 /** Multi-line human-readable rendering for CLI stderr. */
 export function formatFailureForCli(failure: PlainFailure): string {
   const lines = [`error: ${failure.headline} — ${failure.why}`, `  next: ${failure.next}`];
@@ -312,4 +456,98 @@ export function formatFailureForCli(failure: PlainFailure): string {
     if (action.command) lines.push(`  try:  ${action.command} (${action.label})`);
   }
   return lines.join("\n");
+}
+
+// ---------- Critic failure split, per-run breaker & goal step labels (OS1 ADR 0340)
+
+/** Transport failure (`critic_unavailable`) vs malformed model answer (`critic_invalid_output`). */
+export type CriticErrorKind = "critic_unavailable" | "critic_invalid_output";
+
+/**
+ * Distinguish Critic transport failures from parseable-but-invalid answers (OS1 ADR 0340).
+ * When no rung answered (timeout, abort, 429/5xx, network), returns `critic_unavailable`
+ * so cleanly finished work can degrade to `Done, not reviewed` instead of failing.
+ */
+export function classifyCriticError(opts: {
+  answeredCount: number;
+  parseFailed?: boolean;
+}): CriticErrorKind {
+  if (opts.answeredCount > 0 && opts.parseFailed !== false) return "critic_invalid_output";
+  return "critic_unavailable";
+}
+
+/** Consecutive transport failures before a run's Critic circuit breaker opens. */
+export const CRITIC_BREAKER_THRESHOLD = 2;
+/** Send one real half-open probe every Nth skipped step while the breaker is open. */
+export const CRITIC_BREAKER_PROBE_INTERVAL = 3;
+
+/** Per-run Critic circuit breaker state (never crosses runs; OS1 ADR 0340). */
+export interface CriticBreakerState {
+  readonly consecutiveTransportFailures: number;
+  readonly open: boolean;
+  readonly skippedSinceProbe: number;
+}
+
+/** Fresh closed Critic circuit breaker for a new run. */
+export function createCriticBreaker(): CriticBreakerState {
+  return { consecutiveTransportFailures: 0, open: false, skippedSinceProbe: 0 };
+}
+
+/**
+ * Whether this step should call the real Critic (closed breaker, or half-open probe
+ * on every 3rd skipped step) vs short-circuit to `critic_unavailable`.
+ */
+export function shouldCallCritic(state: CriticBreakerState): boolean {
+  if (!state.open) return true;
+  return state.skippedSinceProbe >= CRITIC_BREAKER_PROBE_INTERVAL - 1;
+}
+
+/** Record a transport failure; opens the breaker after 2 consecutive failures. */
+export function recordCriticTransportFailure(state: CriticBreakerState): CriticBreakerState {
+  const failures = state.consecutiveTransportFailures + 1;
+  return {
+    consecutiveTransportFailures: failures,
+    open: state.open || failures >= CRITIC_BREAKER_THRESHOLD,
+    skippedSinceProbe: 0,
+  };
+}
+
+/** Record any answer from the Critic (parseable or not), closing the breaker immediately. */
+export function recordCriticAnswer(): CriticBreakerState {
+  return createCriticBreaker();
+}
+
+/** Record a step that skipped the Critic while open; advances the half-open probe counter. */
+export function recordCriticSkippedStep(state: CriticBreakerState): CriticBreakerState {
+  if (!state.open) return state;
+  return { ...state, skippedSinceProbe: state.skippedSinceProbe + 1 };
+}
+
+/** Human-facing step labels distinguishing never-tried from unverified finishes (OS1 ADR 0340). */
+export type GoalStepLabel =
+  | "Not attempted"
+  | "Running"
+  | "Done"
+  | "Done, not reviewed"
+  | "Failed"
+  | "Stopped"
+  | "Cancelled"
+  | "Timed out";
+
+/** Map raw step status + unverified flag + optional goal terminal status to {@link GoalStepLabel}. */
+export function goalStepLabel(
+  status: string,
+  opts: { unverified?: boolean; goalStatus?: string } = {},
+): GoalStepLabel {
+  const s = status.toLowerCase();
+  if (s === "running" || s === "in_progress") return "Running";
+  if (s === "done" || s === "passed" || s === "completed") {
+    return opts.unverified ? "Done, not reviewed" : "Done";
+  }
+  if (s === "stopped") return "Stopped";
+  if (s === "cancelled" || s === "canceled") return "Cancelled";
+  if (s === "timed_out" || s === "timeout") return "Timed out";
+  if (s === "failed" || s === "error") return "Failed";
+  if (opts.goalStatus?.toLowerCase() === "stopped") return "Stopped";
+  return "Not attempted";
 }

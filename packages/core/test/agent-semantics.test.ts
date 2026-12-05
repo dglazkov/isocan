@@ -48,15 +48,19 @@ import {
   makeCommentReceipt,
   namesFor,
   normalizeHandle,
+  ownGet,
+  peekRetryAttempt,
   readCommentProposal,
   readCommentReceipt,
   readStationMeta,
   renderContextGraph,
+  runWithRetryMark,
   scrubSecrets,
   stationProperties,
   stationTitle,
   summarizeOp,
   traceProperties,
+  willRetryAfter,
 } from "../src/index.ts";
 import { apply, bob, envelope, nv, seedState } from "./helpers.ts";
 
@@ -476,5 +480,40 @@ describe("context graph serializer (full + nav + Follow-Me + free regions)", () 
     expect(computeSuggestedFreeRegions([])).toEqual([
       { label: "origin", x: 0, y: 0, width: 480, height: 360 },
     ]);
+  });
+});
+
+describe("retry telemetry marks, ownGet, and MCP disconnect failure (OS1 e3f0d21a / a77f1e81 / e993c21d / ADR 0332)", () => {
+  it("tracks retry marks synchronously and never treats aborted TypeErrors as retried", () => {
+    expect(peekRetryAttempt()).toBeNull();
+    const ac = new AbortController();
+    const seen = runWithRetryMark({ attempt: 0, retriesLeft: 2, signal: ac.signal }, () => peekRetryAttempt());
+    expect(seen).toEqual({ attempt: 0, retriesLeft: 2, signal: ac.signal });
+    expect(peekRetryAttempt()).toBeNull();
+
+    expect(willRetryAfter({ attempt: 0, retriesLeft: 1, signal: ac.signal }, { status: 502 })).toBe(true);
+    expect(willRetryAfter({ attempt: 0, retriesLeft: 1, signal: ac.signal }, { status: 400 })).toBe(false);
+    expect(willRetryAfter({ attempt: 1, retriesLeft: 0, signal: ac.signal }, { status: 502 })).toBe(false);
+    expect(willRetryAfter({ attempt: 0, retriesLeft: 1, signal: ac.signal }, { error: new TypeError("fetch failed") })).toBe(true);
+
+    ac.abort();
+    expect(willRetryAfter({ attempt: 0, retriesLeft: 1, signal: ac.signal }, { error: new TypeError("fetch failed") })).toBe(false);
+  });
+
+  it("guards plain object lookups against prototype keys", () => {
+    const map: Record<string, string> = { os1_canvas: "ok" };
+    expect(ownGet(map, "os1_canvas")).toBe("ok");
+    expect(ownGet(map, "__proto__")).toBeUndefined();
+    expect(ownGet(map, "toString")).toBeUndefined();
+  });
+
+  it("classifies sticky MCP disconnects as non-retryable with stop-and-tell guidance", () => {
+    const failure = describeFailure({
+      kind: "mcp-disconnected",
+      message: "MCP server connection closed",
+    });
+    expect(failure.retryable).toBe(false);
+    expect(failure.headline).toContain("MCP");
+    expect(failure.next).toContain("Stop canvas work");
   });
 });

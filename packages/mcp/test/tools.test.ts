@@ -71,8 +71,8 @@ beforeEach(async () => {
   process.chdir(work);
 
   const client = new DaemonClient(base, home);
-  await client.claimActor({ type: "actor.claim", sessionKey: "mcp:t-1", name: "Ada" });
-  connected = await connect({ port, identity: { session: "t-1", harness: "mcp" } });
+  await client.claimActor({ type: "actor.claim", sessionKey: "home:t-1", name: "Ada" });
+  connected = await connect({ port, identity: { session: "t-1", harness: "home" } });
 });
 
 afterEach(async () => {
