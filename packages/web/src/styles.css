@@ -2440,6 +2440,17 @@ img { height: auto; }
   border-right: none; box-shadow: none;
 }
 
+.canvas-page.camera-moving .top-nav,
+.canvas-page.camera-moving .bar-cluster,
+.canvas-page.camera-moving .canvas-tools,
+.canvas-page.camera-moving .minimap-panel,
+.canvas-page.camera-moving .zoom-controls,
+.canvas-page.camera-moving .prompt-pill,
+.canvas-page.camera-moving .agent-dock {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* ---------- comments ---------- */
 .pin {
   position: absolute; height: 26px; z-index: 8;

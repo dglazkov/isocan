@@ -1355,10 +1355,23 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
       }
     };
 
+    const pageEl = worldEl.closest(".canvas-page");
+    let moveIdleTimer: ReturnType<typeof setTimeout> | null = null;
+    const markCameraMoving = () => {
+      if (!pageEl) return;
+      if (!pageEl.classList.contains("camera-moving")) pageEl.classList.add("camera-moving");
+      if (moveIdleTimer !== null) clearTimeout(moveIdleTimer);
+      moveIdleTimer = setTimeout(() => {
+        moveIdleTimer = null;
+        pageEl.classList.remove("camera-moving");
+      }, 150);
+    };
+
     cullNowRef.current = (force: boolean) => cull(useViewportStore.getState().viewport, force);
     cull(useViewportStore.getState().viewport, true);
     const unsubVp = useViewportStore.subscribe((st, prev) => {
       if (st.viewport === prev.viewport) return;
+      markCameraMoving();
       cull(st.viewport, false);
     });
     const unsubSel = useUiStore.subscribe((st, prev) => {
@@ -1367,6 +1380,8 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
     });
     return () => {
       cullNowRef.current = null;
+      if (moveIdleTimer !== null) clearTimeout(moveIdleTimer);
+      pageEl?.classList.remove("camera-moving");
       unsubVp();
       unsubSel();
     };
