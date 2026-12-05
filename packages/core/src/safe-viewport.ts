@@ -203,11 +203,50 @@ function fitBoxesInSafeRect(
   };
 }
 
+/** Minimum fit-to-view zoom on cold load before filtering spatial outliers (Stitch `viewportFitUtils.ts`). */
+export const INITIAL_LOAD_MIN_FIT_ZOOM = 0.15;
+const MIN_OUTLIER_SPREAD_PX = 2000;
+
+function quantile(sorted: readonly number[], p: number): number {
+  const idx = (sorted.length - 1) * p;
+  const lo = Math.floor(idx);
+  const hi = Math.ceil(idx);
+  if (lo === hi) return sorted[lo]!;
+  return sorted[lo]! + (sorted[hi]! - sorted[lo]!) * (idx - lo);
+}
+
 /**
- * Cold-load viewport choice (OS1 ADR 0321):
+ * Filter extreme spatial outliers from a set of world boxes using Tukey IQR on
+ * box centers with a `2000px` spread floor (Stitch `viewportFitUtils.ts`).
+ */
+export function filterOutlierBoxes(
+  boxes: readonly WorldBox[],
+  spreadFloor = MIN_OUTLIER_SPREAD_PX,
+): readonly WorldBox[] {
+  if (boxes.length < 4) return boxes;
+  const xs = boxes.map((b) => b.x + b.width / 2).sort((a, b) => a - b);
+  const ys = boxes.map((b) => b.y + b.height / 2).sort((a, b) => a - b);
+  const q1x = quantile(xs, 0.25);
+  const q3x = quantile(xs, 0.75);
+  const q1y = quantile(ys, 0.25);
+  const q3y = quantile(ys, 0.75);
+  const fenceX = Math.max((q3x - q1x) * 1.5, spreadFloor);
+  const fenceY = Math.max((q3y - q1y) * 1.5, spreadFloor);
+  const kept = boxes.filter((b) => {
+    const cx = b.x + b.width / 2;
+    const cy = b.y + b.height / 2;
+    return cx >= q1x - fenceX && cx <= q3x + fenceX && cy >= q1y - fenceY && cy <= q3y + fenceY;
+  });
+  return kept.length >= 2 && kept.length < boxes.length ? kept : boxes;
+}
+
+/**
+ * Cold-load viewport choice (OS1 ADR 0321 + Stitch `viewportFitUtils.ts`):
  * - Restore the clamped saved viewport when the canvas is empty or the saved
  *   camera intersects at least one visible non-ink item.
- * - Otherwise fit all visible items into the unobstructed safe rect.
+ * - Otherwise fit all visible items into the unobstructed safe rect; if fitting
+ *   everything would zoom below `minReadableScale` (0.15), filter extreme
+ *   Tukey IQR spatial outliers so stray distant items don't crush initial zoom.
  */
 export function chooseInitialViewport(opts: {
   saved?: SavedViewport | null;
@@ -216,9 +255,11 @@ export function chooseInitialViewport(opts: {
   boxes: readonly WorldBox[];
   minScale?: number;
   maxScale?: number;
+  minReadableScale?: number;
 }): { viewport: { tx: number; ty: number; scale: number }; source: "saved" | "fit" | "default" } {
   const minScale = opts.minScale ?? 0.05;
   const maxScale = opts.maxScale ?? 8;
+  const minReadableScale = opts.minReadableScale ?? INITIAL_LOAD_MIN_FIT_ZOOM;
   const clamped = opts.saved ? clampSavedViewport(opts.saved, minScale, maxScale) : null;
   if (clamped && (opts.boxes.length === 0 || viewportIntersectsAnyBox(clamped, opts.view, opts.boxes))) {
     return { viewport: { tx: clamped.tx, ty: clamped.ty, scale: clamped.scale }, source: "saved" };
@@ -227,7 +268,14 @@ export function chooseInitialViewport(opts: {
   if (opts.boxes.length === 0) {
     return { viewport: { tx: rect.x + rect.width / 2, ty: rect.y + rect.height / 2, scale: 1 }, source: "default" };
   }
-  return { viewport: fitBoxesInSafeRect(opts.boxes, rect, { minScale, maxScale }), source: "fit" };
+  const allFit = fitBoxesInSafeRect(opts.boxes, rect, { minScale, maxScale });
+  if (allFit.scale < minReadableScale) {
+    const inliers = filterOutlierBoxes(opts.boxes);
+    if (inliers !== opts.boxes) {
+      return { viewport: fitBoxesInSafeRect(inliers, rect, { minScale, maxScale }), source: "fit" };
+    }
+  }
+  return { viewport: allFit, source: "fit" };
 }
 
 /**

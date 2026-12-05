@@ -351,3 +351,59 @@ export function isSiteGrantEligibleOrigin(origin: string): boolean {
   if (SITE_GRANT_INELIGIBLE_SUFFIXES.some((s) => host.endsWith(s))) return false;
   return true;
 }
+
+const SAFE_MARKDOWN_RASTER_DATA_URI_RE =
+  /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|ico);base64,[a-z0-9+/=\s]+$/i;
+const SAFE_MARKDOWN_SCHEMES = new Set(["http:", "https:", "mailto:", "irc:", "ircs:", "xmpp:"]);
+
+/**
+ * Sanitize a Markdown `href` or `src` URL (ported from Stitch
+ * `markdownUrlSecurity.ts`, zero deps):
+ * - strips leading/trailing whitespace & ASCII controls; rejects interior controls
+ * - rejects protocol-relative and backslash tricks (`//`, `/\`, `\`, `/%2f`, `/%5c`)
+ * - permits base64 raster `data:image/*` ONLY on `src` (never `image/svg+xml`)
+ * - permits relative canvas paths, `#fragments`, and allowlisted schemes; returns `""` otherwise.
+ */
+export function sanitizeMarkdownUrl(rawUrl: string, key = "href"): string {
+  let start = 0;
+  let end = rawUrl.length;
+  const isTrim = (i: number) => {
+    const c = rawUrl.charCodeAt(i);
+    return c <= 0x20 || c === 0x7f || /\s/.test(rawUrl.charAt(i));
+  };
+  while (start < end && isTrim(start)) start += 1;
+  while (end > start && isTrim(end - 1)) end -= 1;
+  const trimmed = rawUrl.slice(start, end);
+  if (!trimmed) return "";
+
+  for (let i = 0; i < trimmed.length; i += 1) {
+    const c = trimmed.charCodeAt(i);
+    if (c <= 0x1f || c === 0x7f) return "";
+  }
+  if (
+    trimmed.startsWith("//") ||
+    trimmed.startsWith("/\\") ||
+    trimmed.startsWith("\\") ||
+    /^\/%(?:2f|5c)/i.test(trimmed)
+  ) {
+    return "";
+  }
+  if (/^data:/i.test(trimmed)) {
+    return key === "src" && SAFE_MARKDOWN_RASTER_DATA_URI_RE.test(trimmed) ? trimmed : "";
+  }
+
+  const colon = trimmed.indexOf(":");
+  const slash = trimmed.indexOf("/");
+  const query = trimmed.indexOf("?");
+  const hash = trimmed.indexOf("#");
+  const hasScheme =
+    colon !== -1 &&
+    (slash === -1 || colon < slash) &&
+    (query === -1 || colon < query) &&
+    (hash === -1 || colon < hash);
+  if (hasScheme) {
+    const scheme = trimmed.slice(0, colon + 1).toLowerCase();
+    return SAFE_MARKDOWN_SCHEMES.has(scheme) ? trimmed : "";
+  }
+  return trimmed;
+}
