@@ -23,6 +23,7 @@ import type { Clipboard } from "../lib/clipboard.ts";
 import type { MenuEntry } from "../components/ContextMenu.tsx";
 import type { Guide, SpacingGuide } from "../lib/snap.ts";
 import type { Viewport } from "../lib/viewport.ts";
+import { publishGesturePatch } from "./gestureStore.ts";
 import { useViewportStore } from "./viewportStore.ts";
 import { chooseMinimap, minimapShown, narrowNow, type MinimapFold } from "../lib/minimapfold.ts";
 import { readChatAt, type ChatAt } from "../lib/chatplace.ts";
@@ -759,7 +760,10 @@ export const useUiStore = create<UiStore>((set, get) => {
     fannedItemId: null,
     drag: null,
     makeRoomOffsets: null,
-    setMakeRoomOffsets: (makeRoomOffsets) => set({ makeRoomOffsets }),
+    setMakeRoomOffsets: (makeRoomOffsets) => {
+      get().makeRoomOffsets = makeRoomOffsets;
+      publishGesturePatch({ makeRoomOffsets });
+    },
     holdLiftedId: null,
     setHoldLiftedId: (holdLiftedId) => set({ holdLiftedId }),
     resize: null,
@@ -873,9 +877,18 @@ export const useUiStore = create<UiStore>((set, get) => {
         ),
       ),
     setFanned: (fannedItemId) => set({ fannedItemId }),
-    setDrag: (drag) => set({ drag }),
-    setResize: (resize) => set({ resize }),
-    setGroupPreview: (groupPreview) => set({ groupPreview }),
+    setDrag: (drag) => {
+      get().drag = drag;
+      publishGesturePatch({ drag });
+    },
+    setResize: (resize) => {
+      get().resize = resize;
+      publishGesturePatch({ resize });
+    },
+    setGroupPreview: (groupPreview) => {
+      get().groupPreview = groupPreview;
+      publishGesturePatch({ groupPreview });
+    },
     setGroupDropTarget: (groupDropTargetId, groupDropOutId = null) =>
       set((s) =>
         s.groupDropTargetId === groupDropTargetId && s.groupDropOutId === groupDropOutId
@@ -1101,5 +1114,18 @@ export const useUiStore = create<UiStore>((set, get) => {
 useUiStore.subscribe((s, prev) => {
   if (s.viewport !== prev.viewport) {
     useViewportStore.getState().setViewport(s.viewport);
+  }
+  if (
+    s.drag !== prev.drag ||
+    s.groupPreview !== prev.groupPreview ||
+    s.resize !== prev.resize ||
+    s.makeRoomOffsets !== prev.makeRoomOffsets
+  ) {
+    publishGesturePatch({
+      drag: s.drag,
+      groupPreview: s.groupPreview,
+      resize: s.resize,
+      makeRoomOffsets: s.makeRoomOffsets,
+    });
   }
 });

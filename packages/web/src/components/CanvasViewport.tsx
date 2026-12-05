@@ -40,6 +40,7 @@ import { publishCursor, setNotice, useCanvasStore } from "../stores/canvasStore.
 import { useSettling } from "../lib/settling.ts";
 import { useViewportLookahead } from "../lib/lookahead.ts";
 import { type Tool, useUiStore } from "../stores/uiStore.ts";
+import { useGestureStore } from "../stores/gestureStore.ts";
 import { useViewportStore } from "../stores/viewportStore.ts";
 import { pan, pinch, pinchFactor, screenToWorld, worldToScreen, zoomAt, type TwoPoints, type Viewport } from "../lib/viewport.ts";
 import { moduleDropFor } from "../modules.ts";
@@ -1529,7 +1530,7 @@ const ItemList = memo(function ItemList({
   settling: ReadonlySet<string>;
 }) {
   const presentation = usePresentation();
-  const held = useUiStore((s) => s.groupPreview?.lift);
+  const held = useGestureStore((s) => s.groupPreview?.lift);
   const itemIds = useCanvasStore(
     useShallow((s) => {
       const c = s.past?.canvas ?? s.canvas;

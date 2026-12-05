@@ -85,6 +85,7 @@ import { FrameAnchor, anchored, anchorFromMessage, nextSpot, type FrameSpot } fr
 import { fetchBlobText, peekBlobText, type TextLoad } from "../lib/blobtext.ts";
 const DesignSystemView = lazy(() => import("./DesignSystemView.tsx").then((module) => ({ default: module.DesignSystemView })));
 import { useUiStore } from "../stores/uiStore.ts";
+import { useItemGesture } from "../stores/gestureStore.ts";
 import { useSettledScaleStore } from "../stores/viewportStore.ts";
 import { useGistStore } from "../stores/gistStore.ts";
 import { publishDrag, sendEchoed, setNotice, useCanvasStore } from "../stores/canvasStore.ts";
@@ -252,7 +253,7 @@ function ItemViewInner({
     const isSelected = selLen > 0 && s.selectedItemIds.includes(item.id);
     const isSole = selLen === 1 && s.selectedItemIds[0] === item.id;
     const isParentSel = Boolean(item.containerId && selLen === 1 && s.selectedItemIds[0] === item.containerId);
-    const isLifted = !!(s.drag?.lift?.includes(item.id) || s.groupPreview?.lift?.includes(item.id) || s.holdLiftedId === item.id);
+    const isLifted = s.holdLiftedId === item.id;
     const aimCode =
       s.aim?.itemId === item.id ? 1 :
       s.aim?.inside === item.id ? 2 :
@@ -276,7 +277,7 @@ function ItemViewInner({
   const selected = (uiFlags & 1) !== 0;
   const soleSelection = (uiFlags & 2) !== 0;
   const parentSelected = (uiFlags & 4) !== 0;
-  const lifted = (uiFlags & 8) !== 0;
+  const holdLifted = (uiFlags & 8) !== 0;
   const dropTarget = (uiFlags & 16) !== 0;
   const dropOut = (uiFlags & 32) !== 0;
   const entered = (uiFlags & 64) !== 0;
@@ -289,10 +290,8 @@ function ItemViewInner({
   // What a press here would take (core `groupAim`), never CSS `:hover`.
   const aimed = aimCode === 1 ? " hover-target" : aimCode === 2 ? " reach-inside" : aimCode === 3 ? " reach-among" : "";
 
-  const drag = useUiStore((s) => (s.drag?.itemIds.includes(item.id) ? s.drag : null));
-  const makeRoom = useUiStore((s) => s.makeRoomOffsets?.get(item.id) ?? null);
-  const resize = useUiStore((s) => (s.resize?.itemId === item.id ? s.resize : null));
-  const groupBox = useUiStore((s) => s.groupPreview?.boxes.get(item.id));
+  const { drag, makeRoom, resize, groupBox, lifted: gestureLifted } = useItemGesture(item.id);
+  const lifted = holdLifted || gestureLifted;
   const canEdit = useCanEdit();
   /**
    * **Arrival motion** (motion note, recommendation 2): an item that
@@ -1126,8 +1125,9 @@ function ItemViewInner({
       }
       style={{
         ...(isCanvasGroup && !stackBox && !gisted ? { zIndex: -10000 + groupDepth } : {}),
-        left: x,
-        top: y,
+        left: display.x,
+        top: display.y,
+        ...(x !== display.x || y !== display.y ? { translate: `${x - display.x}px ${y - display.y}px` } : {}),
         width,
         height,
         // The box in world units, for the chrome's CSS to size itself from

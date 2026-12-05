@@ -27,6 +27,7 @@ import {
 
 import { sendEchoed, useCanvasStore } from "../stores/canvasStore.ts";
 import { useUiStore } from "../stores/uiStore.ts";
+import { useGestureStore } from "../stores/gestureStore.ts";
 import { useViewportStore } from "../stores/viewportStore.ts";
 import { threadWorldPos, worldToScreen } from "../lib/viewport.ts";
 import { actorColorIn, useActorColors } from "../lib/colors.ts";
@@ -109,7 +110,7 @@ function OpenThreadPopover({
 
 export function CommentLayer({ canvasId, actor }: { canvasId: string; actor: Actor }) {
   const canvas = useCanvasStore((s) => s.past?.canvas ?? s.canvas);
-  const gesture = useUiStore((s) => s.drag ?? s.groupPreview);
+  const gesture = useGestureStore((s) => s.drag ?? s.groupPreview);
   const openThreadId = useUiStore((s) => s.openThreadId);
   const pendingComment = useUiStore((s) => s.pendingComment);
   const presentation = usePresentation();

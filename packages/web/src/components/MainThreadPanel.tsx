@@ -53,6 +53,7 @@ import { benchJoinAsk, isGroupItem, isSystemActor, laneFor, mainThread, parseSla
 import { postToMain } from "../lib/mainthread.ts";
 import { useCanvasStore } from "../stores/canvasStore.ts";
 import { useUiStore } from "../stores/uiStore.ts";
+import { useGestureStore } from "../stores/gestureStore.ts";
 import { centerOn } from "../lib/viewport.ts";
 import { railSpan, stageRect } from "../lib/stage.ts";
 import { revealItem } from "../lib/zoomactions.ts";
@@ -414,7 +415,7 @@ function LaneChips({
 function useLaneFollow(canvas: CanvasContents | null, thread: CommentThread | null) {
   const actorId = useUiStore((s) => s.followingActorId);
   const panning = useUiStore((s) => s.panning);
-  const drag = useUiStore((s) => s.drag);
+  const drag = useGestureStore((s) => s.drag);
   const state = useRef<FollowState>({ lastItemId: null, lastAtMs: 0 });
   useEffect(() => {
     if (!canvas) return;

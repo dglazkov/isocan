@@ -99,9 +99,10 @@ describe("the lift", () => {
     // `.dragging` is on every rider (an area's contents, an item's marks);
     // `.lifted` is on the drag's roots alone — so a dragged group lifts its
     // frame and not its twenty members.
+    const gesture = readFileSync(new URL("../src/stores/gestureStore.ts", import.meta.url), "utf8");
     expect(item).toMatch(/\$\{lifted \? " lifted" : ""\}/);
-    expect(item).toMatch(/s\.drag\?\.lift\?\.includes\(item\.id\)/);
-    expect(item).toMatch(/s\.groupPreview\?\.lift\?\.includes\(item\.id\)/);
+    expect(gesture).toMatch(/st\.drag\?\.lift\?\.includes\(itemId\)/);
+    expect(gesture).toMatch(/st\.groupPreview\?\.lift\?\.includes\(itemId\)/);
     // And only once the press has become a drag.
     expect(item).toMatch(/if \(!moved\) semantic\?\.lift\(\);\s*moved = true;/);
   });
