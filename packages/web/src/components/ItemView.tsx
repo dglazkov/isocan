@@ -110,7 +110,7 @@ import { ItemBoundary } from "./ItemBoundary.tsx";
 import { KindIcon } from "./KindIcon.tsx";
 import { Reactions } from "./Reactions.tsx";
 import { actorNameIn, sessionName, useActorNames } from "../lib/names.ts";
-import { useOnWall, useRoundMarks, useSprint, useVotesHiddenOn, voteMark } from "../lib/sprint.ts";
+import { useItemSprint } from "../lib/sprint.ts";
 import { useDismissOnOutside } from "../lib/dismiss.ts";
 import { beginGroupGesture } from "../lib/groupgestures.ts";
 import { DRAG_SLOP } from "../lib/gesture.ts";
@@ -239,16 +239,8 @@ function ItemViewInner({
   const nearWindow = observedNearWindow || inLookahead;
   const colors = useActorColors();
   const names = useActorNames();
-  // The curtain applies to the WALL — the Vote sheet's contents — and only
-  // there; a note on the Brief keeps its byline while a sketch hides its own.
-  const votesHidden = useVotesHiddenOn(item);
-  const { state: sprint } = useSprint();
-  const mark = voteMark(sprint);
-  // On the wall during a vote: where a dot may be placed.
-  const wall = useOnWall(item);
-  const onWall = mark !== null && wall;
-  // Every mark that draws as a dot here: the sprint's, and a module round's.
-  const roundMarks = useRoundMarks(item);
+  // Combined sprint/vote state: 2 store listeners per item instead of 7.
+  const { votesHidden, onWall, mark, roundMarks } = useItemSprint(item);
   const dotMarks = useMemo(
     () => (mark === null ? roundMarks : [mark, ...roundMarks.filter((m) => m !== mark)]),
     [mark, roundMarks],
@@ -337,15 +329,36 @@ function ItemViewInner({
   const width = stackBox?.width ?? groupBox?.width ?? resize?.width ?? display.width;
   const height = stackBox?.height ?? groupBox?.height ?? resize?.height ?? display.height;
   const current = item.versions.find((v) => v.id === item.currentVersionId) ?? item.versions[0]!;
-  const inheritedFace = useCanvasStore((s) => {
-    if (item.properties[FACE_PROP]) return item.properties[FACE_PROP];
+  // Combine inheritedFace, noteSlideTitle, memberCount, and groupDepth into
+  // ONE primitive selector that short-circuits to "" for plain top-level items.
+  const isCanvasGroup = isGroupItem(item);
+  const noteTargetId = noteTarget(item);
+  const ownFace = item.properties[FACE_PROP] ?? null;
+  const itemMetaKey = useCanvasStore((s) => {
+    if (!item.containerId && !noteTargetId && !isCanvasGroup) return "";
     const c = shown(s);
-    if (!c || !item.containerId) return null;
-    for (const ancestor of groupAncestors(c, item.id)) {
-      if (ancestor.properties[FACE_PROP]) return ancestor.properties[FACE_PROP];
+    let face = ownFace;
+    if (!face && c && item.containerId) {
+      for (const ancestor of groupAncestors(c, item.id)) {
+        if (ancestor.properties[FACE_PROP]) { face = ancestor.properties[FACE_PROP]; break; }
+      }
     }
-    return null;
+    const slideTitle = noteTargetId ? (c?.items[noteTargetId]?.title ?? "a slide") : "";
+    const members = c && isCanvasGroup ? groupChildren(c, item.id).length : 0;
+    const depth = isCanvasGroup && c?.items[item.id] ? groupAncestors(c, item.id).length : 0;
+    return `${face ?? ""}\u0000${slideTitle}\u0000${members}\u0000${depth}`;
   });
+  let inheritedFace: string | null = ownFace;
+  let noteSlideTitle: string | null = null;
+  let memberCount = 0;
+  let groupDepth = 0;
+  if (itemMetaKey) {
+    const [f, st, mc, gd] = itemMetaKey.split("\u0000");
+    inheritedFace = f || null;
+    noteSlideTitle = st || null;
+    memberCount = Number(mc) || 0;
+    groupDepth = Number(gd) || 0;
+  }
   const activeFaceId = (inheritedFace as ItemFaceId | null) ?? activeFaceIdOf(item, current);
   const visual = visualFaceOf(current, activeFaceId);
   const stackDepth = Math.min(item.versions.length - 1, 2);
@@ -497,22 +510,14 @@ function ItemViewInner({
   // node IS its words, so a card around them would be a card around a
   // sentence somebody typed onto a canvas.
   const isText = isTextItem(item);
-  // A speaker note names its slide on the canvas (core/slides.ts).
-  const noteTargetId = noteTarget(item);
-  const noteSlideTitle = useCanvasStore((s) => (noteTargetId ? (shown(s)?.items[noteTargetId]?.title ?? "a slide") : null));
   // Paper turns a caption into an object: see `core/textnode.ts`.
   const paper = isText ? paperOf(item) : null;
   // An area is a sheet things are placed ON: drawn behind everything, and
   // transparent to the pointer except for its title strip and handles, so a
   // tool used inside it still reaches the canvas. See `core/area.ts`.
-  const isCanvasGroup = isGroupItem(item);
   const isAreaItem = isArea(item) || isCanvasGroup;
   const displayedGroup = isCanvasGroup ? { ...item, x, y, width, height } : item;
   const groupContent = isCanvasGroup ? groupContentBox(displayedGroup) : null;
-  // Both of the canvas on screen — see `shown`. Only a sheet has members or
-  // a depth worth asking for, and nothing else reads them.
-  const memberCount = useCanvasStore((s) => { const c = shown(s); return c && isCanvasGroup ? groupChildren(c, item.id).length : 0; });
-  const groupDepth = useCanvasStore((s) => { const c = shown(s); return isCanvasGroup && c?.items[item.id] ? groupAncestors(c, item.id).length : 0; });
   // The scope you stand in, and every frame around it, is floor: its open
   // space takes a selection box. Any other frame's open space is the group.
   const floor = useUiStore((s) => {

@@ -15,7 +15,8 @@
  */
 
 import { isArea, isDrawingItem, isGroupItem, isTextItem, visualFaceOf, type Item } from "@isocan/core";
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from "react";
+import { useCallback, useEffect, useSyncExternalStore, type RefObject } from "react";
+import { useCanvasStore } from "../stores/canvasStore.ts";
 import { useViewportStore } from "../stores/viewportStore.ts";
 import { warmHtmlSnapshot, warmIdleHtmlSnapshot } from "./htmlsnapshot.ts";
 import type { Viewport } from "./viewport.ts";
@@ -394,13 +395,26 @@ export function useLookahead(itemId: string): boolean {
  */
 export function useViewportLookahead(
   canvasId: string,
-  items: readonly Item[],
   stageRef: RefObject<HTMLElement | null>,
 ): void {
-  const eligibleRef = useRef<readonly Item[]>([]);
-  eligibleRef.current = useMemo(() => items.filter(needsLookahead), [items]);
-
   useEffect(() => {
+    const readEligible = () => {
+      const items = useCanvasStore.getState().canvas?.items;
+      return items ? Object.values(items).filter(needsLookahead) : [];
+    };
+    let eligible: readonly Item[] = readEligible();
+    let eligibleDirty = false;
+    const unsubCanvas = useCanvasStore.subscribe((s, prev) => {
+      if (s.canvas?.items !== prev.canvas?.items) eligibleDirty = true;
+    });
+    const getEligible = () => {
+      if (eligibleDirty) {
+        eligible = readEligible();
+        eligibleDirty = false;
+      }
+      return eligible;
+    };
+
     let lastAt = performance.now();
     let velocity = { vx: 0, vy: 0 };
     const measureStage = () => {
@@ -429,7 +443,7 @@ export function useViewportLookahead(
     let lastZooming = false;
     const runScan = (vp: Viewport, zooming: boolean) => {
       lastScanAt = performance.now();
-      const eligible = eligibleRef.current;
+      const eligible = getEligible();
       if (eligible.length === 0) {
         if (activeIds.size > 0) applyLookahead(canvasId, []);
         return;
@@ -459,7 +473,7 @@ export function useViewportLookahead(
               vy: velocity.vy * 0.35 + instant.vy * 0.65,
             };
 
-      if (eligibleRef.current.length === 0 && activeIds.size === 0) return;
+      if (!eligibleDirty && eligible.length === 0 && activeIds.size === 0) return;
 
       const wait = 80 - (now - lastScanAt);
       if (wait <= 0) {
@@ -477,7 +491,7 @@ export function useViewportLookahead(
     });
 
     const warmTimer = setTimeout(() => {
-      for (const item of eligibleRef.current) {
+      for (const item of getEligible()) {
         const face = lookaheadFace(item);
         if (!face) continue;
         const { current, visual } = face;
@@ -492,6 +506,7 @@ export function useViewportLookahead(
       clearTimeout(warmTimer);
       ro?.disconnect();
       unsub();
+      unsubCanvas();
       clearLookahead();
     };
   }, [canvasId, stageRef]);

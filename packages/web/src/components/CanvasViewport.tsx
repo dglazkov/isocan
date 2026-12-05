@@ -30,7 +30,8 @@ function withAim(then: (aim: typeof import("../lib/aim.ts")) => void): void {
   aimLoading = true;
   void import("../lib/aim.ts").then((loaded) => { aimModule = loaded; aimPending?.(loaded); aimPending = null; }, () => { aimLoading = false; });
 }
-import { Suspense, forwardRef, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type HTMLAttributes } from "react";
+import { Suspense, forwardRef, lazy, memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes } from "react";
+import { useShallow } from "zustand/react/shallow";
 import { useNavigate } from "react-router-dom";
 import type { Actor, CanvasContents } from "@isocan/core";
 import { groundIsPlace, hasGround, isArea, parseUriList, reachHeld } from "@isocan/core";
@@ -188,7 +189,9 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
    * never written to — a tail landing while somebody is looking at last
    * Tuesday must not be folded onto last Tuesday.
    */
-  const canvas = useCanvasStore((s) => s.past?.canvas ?? s.canvas);
+  // Decoupled from `s.canvas` so remote item moves/edits never re-render
+  // `CanvasViewport` or reconcile all 250 items; `ItemList` + `ItemSlot` below
+  // subscribe granularly per item.
   /* Only to SAY it is the past — the write door in the store is what
      actually refuses changes. */
   const inPast = useCanvasStore((s) => s.past !== null);
@@ -1104,7 +1107,8 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
     const startWorld = screenToWorld(ui.viewport, e.clientX, e.clientY);
     // ⌘ over a frame's open space: a selection box among ITS members, so the
     // scope steps into that frame first (groups-by-hand phase 2).
-    const into = reachHeld(e) && canvas && groupsEnabled() ? groupDropTarget(canvas, startWorld, []) : null;
+    const liveCanvas = useCanvasStore.getState().canvas;
+    const into = reachHeld(e) && liveCanvas && groupsEnabled() ? groupDropTarget(liveCanvas, startWorld, []) : null;
     if (into && into.id !== ui.activeGroupId) ui.setActiveGroup(into.id);
     leaveGroupAtPoint(startWorld);
     // Leaving scope clears its child selection before Shift captures a base.
@@ -1159,7 +1163,8 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
     const files = Array.from(e.dataTransfer.files);
     const ui = useUiStore.getState();
     const world = screenToWorld(ui.viewport, e.clientX, e.clientY);
-    const target = !e.altKey && canvas && groupsEnabled() ? groupDropTarget(canvas, world, []) : null;
+    const liveCanvas = useCanvasStore.getState().canvas;
+    const target = !e.altKey && liveCanvas && groupsEnabled() ? groupDropTarget(liveCanvas, world, []) : null;
     const destination = { ...creationDestination(target?.id ?? ui.activeGroupId), ...(target ? { groupPlacement: groupDropPolicy(target, world) } : {}) };
     ui.setGroupDropTarget(null);
 
@@ -1258,33 +1263,21 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
 
   function reachableVersionTarget(element: HTMLElement) {
     const id = element.closest?.("[data-item-id]")?.getAttribute("data-item-id");
-    const item = id ? canvas?.items[id] : undefined;
+    const currentCanvas = useCanvasStore.getState().canvas;
+    const item = id ? currentCanvas?.items[id] : undefined;
     if (!item || isGroupItem(item)) return null;
-    return !groupsEnabled() || (canvas && groupScopedRoot(canvas, item.id, useUiStore.getState().activeGroupId) === item.id) ? item : null;
+    return !groupsEnabled() || (currentCanvas && groupScopedRoot(currentCanvas, item.id, useUiStore.getState().activeGroupId) === item.id) ? item : null;
   }
 
-  // Areas first, so everything placed on a sheet paints over it: items are
-  // siblings at one z-index, and DOM order is the only order there is. A
-  // stable sort keeps the rest as they were. Once per canvas (cleanup RP-9,
-  // 27 Sep 2026): it ran, `groupAncestors` and all, on every pan frame.
-  // A stacked group's members are drawn in its pile, not here — except one in
-  // the hand, being ⌘-dragged out of the opened stack (groups-by-hand phase 4).
-  const held = useUiStore((s) => s.groupPreview?.lift);
-  const items = useMemo(() => canvas
-    ? Object.values(canvas.items).filter((item) => (!presentation?.isolate || presentation.items[item.id]) && (!groupUnderStack(canvas, item.id) || held?.includes(item.id))).sort((a, b) => Number(isArea(b) || isGroupItem(b)) - Number(isArea(a) || isGroupItem(a)) || (isGroupItem(a) && isGroupItem(b) ? groupAncestors(canvas, a.id).length - groupAncestors(canvas, b.id).length : 0))
-    : [], [canvas, presentation, held]);
-  useViewportLookahead(canvasId, items, ref);
+  useViewportLookahead(canvasId, ref);
 
   // Imperative off-screen item virtualization (content-visibility: hidden) for
   // large boards (>40 items). Keeps a generous 1x-viewport overscan buffer so
   // items approaching the screen are already live (zero blank/flicker frames)
   // and only re-culls when the camera moves >35% of a viewport or zooms >15%.
-  // Subscribes once and reads `itemsRef` so individual remote ops never tear
-  // down the subscription or synchronously scan 250 DOM nodes per WS message.
+  // Subscribes once and reads `useCanvasStore.getState()` so individual remote
+  // ops never tear down the subscription or synchronously scan 250 DOM nodes.
   const worldRef = useRef<HTMLDivElement | null>(null);
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
-  const cullNowRef = useRef<((force: boolean) => void) | null>(null);
 
   useEffect(() => {
     const worldEl = worldRef.current;
@@ -1296,8 +1289,10 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
     let wasCulled = false;
 
     const cull = (vp: Viewport, force: boolean) => {
-      const curItems = itemsRef.current;
-      if (curItems.length <= 40) {
+      const st = useCanvasStore.getState();
+      const map = (st.past?.canvas ?? st.canvas)?.items;
+      const count = map ? Object.keys(map).length : 0;
+      if (!map || count <= 40) {
         if (wasCulled) {
           wasCulled = false;
           for (const el of worldEl.querySelectorAll<HTMLElement>(":scope > [data-item-id]")) {
@@ -1324,9 +1319,6 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
       lastScale = s;
       wasCulled = true;
 
-      const byId = new Map<string, (typeof curItems)[number]>();
-      for (const item of curItems) byId.set(item.id, item);
-
       const overscanX = vw / s;
       const overscanY = vh / s;
       const minX = -vp.tx / s - overscanX;
@@ -1338,7 +1330,7 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
       for (const el of worldEl.querySelectorAll<HTMLElement>(":scope > [data-item-id]")) {
         const id = el.dataset.itemId;
         if (!id) continue;
-        const item = byId.get(id);
+        const item = map[id];
         if (!item || selected.has(id) || isArea(item) || isGroupItem(item)) {
           if (el.style.contentVisibility) el.style.contentVisibility = "";
           continue;
@@ -1367,7 +1359,7 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
       }, 150);
     };
 
-    cullNowRef.current = (force: boolean) => cull(useViewportStore.getState().viewport, force);
+    let itemCullTimer: ReturnType<typeof setTimeout> | null = null;
     cull(useViewportStore.getState().viewport, true);
     const unsubVp = useViewportStore.subscribe((st, prev) => {
       if (st.viewport === prev.viewport) return;
@@ -1378,21 +1370,23 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
       if (st.selectedItemIds === prev.selectedItemIds) return;
       cull(useViewportStore.getState().viewport, true);
     });
+    const unsubCanvas = useCanvasStore.subscribe((st, prev) => {
+      if ((st.past?.canvas ?? st.canvas)?.items === (prev.past?.canvas ?? prev.canvas)?.items) return;
+      if (itemCullTimer !== null) clearTimeout(itemCullTimer);
+      itemCullTimer = setTimeout(() => {
+        itemCullTimer = null;
+        cull(useViewportStore.getState().viewport, true);
+      }, 150);
+    });
     return () => {
-      cullNowRef.current = null;
       if (moveIdleTimer !== null) clearTimeout(moveIdleTimer);
+      if (itemCullTimer !== null) clearTimeout(itemCullTimer);
       pageEl?.classList.remove("camera-moving");
       unsubVp();
       unsubSel();
+      unsubCanvas();
     };
   }, []);
-
-  // Re-cull at most once per 150ms when the item set changes (e.g. initial load
-  // or burst of remote ops) instead of synchronously per WS message.
-  useEffect(() => {
-    const timer = setTimeout(() => cullNowRef.current?.(true), 150);
-    return () => clearTimeout(timer);
-  }, [items]);
 
   return (
     <div
@@ -1450,10 +1444,11 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
         e.preventDefault();
         dragAlive();
         const ui = useUiStore.getState();
-        const target = !e.altKey && canvas && groupsEnabled() ? groupDropTarget(canvas, screenToWorld(ui.viewport, e.clientX, e.clientY), []) : null;
+        const liveCanvas = useCanvasStore.getState().canvas;
+        const target = !e.altKey && liveCanvas && groupsEnabled() ? groupDropTarget(liveCanvas, screenToWorld(ui.viewport, e.clientX, e.clientY), []) : null;
         const fileCount = e.dataTransfer.files.length || Array.from(e.dataTransfer.items ?? []).filter((item) => item.kind === "file").length;
         const version = fileCount === 1 ? reachableVersionTarget(e.target as HTMLElement) : null;
-        const destination = target ?? (ui.activeGroupId ? canvas?.items[ui.activeGroupId] : null);
+        const destination = target ?? (ui.activeGroupId ? liveCanvas?.items[ui.activeGroupId] : null);
         ui.setGroupDropTarget(version ? null : destination?.id ?? null);
         setDropMessage(version ? `Drop to add a version of ${version.title}` : destination ? `Drop to add to ${destination.title}` : "Drop to add to the canvas");
       }}
@@ -1476,22 +1471,10 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
             the words. */}
         <ModuleUnderlays canvasId={canvasId} actor={actor} />
         <ProposalsWhenAny canvasId={canvasId} actor={actor} />
-        {currentNode && canvas?.items[currentNode] && <div className="phone-current-node" aria-label="Current node" style={{ left: canvas.items[currentNode]!.x, top: canvas.items[currentNode]!.y, width: canvas.items[currentNode]!.width, height: canvas.items[currentNode]!.height }} />}
+        {currentNode && <CurrentNodeBox nodeId={currentNode} />}
 
-        {items.map((item) => (
-          <ItemView
-            key={item.id}
-            item={item}
-            canvasId={canvasId}
-            actor={actor}
-            settling={settling.has(item.id)}
-          />
-        ))}
-        {fannedItemId && canvas?.items[fannedItemId] && (
-          <Suspense fallback={null}>
-            <VersionFanOut item={presentedItem(canvas.items[fannedItemId]!, presentation)} canvasId={canvasId} actor={actor} />
-          </Suspense>
-        )}
+        <ItemList canvasId={canvasId} actor={actor} settling={settling} />
+        {fannedItemId && <FannedOverlay itemId={fannedItemId} canvasId={canvasId} actor={actor} />}
         <InkLayer />
         {canEdit && <TextComposerWhenOpen canvasId={canvasId} actor={actor} />}
       </Follows>
@@ -1512,6 +1495,85 @@ export function CanvasViewport({ canvasId, actor, onPlanItem, currentNode }: { c
         </Suspense>
       )}
     </div>
+  );
+}
+
+const ItemSlot = memo(function ItemSlot({
+  itemId,
+  canvasId,
+  actor,
+  settling,
+}: {
+  itemId: string;
+  canvasId: string;
+  actor: Actor;
+  settling: boolean;
+}) {
+  const item = useCanvasStore((s) => (s.past?.canvas ?? s.canvas)?.items[itemId]);
+  if (!item) return null;
+  return <ItemView item={item} canvasId={canvasId} actor={actor} settling={settling} />;
+});
+
+/**
+ * Renders the ordered item list with `useShallow` on item IDs only, so moving
+ * or editing a single item remotely never re-renders `CanvasViewport` or
+ * reconciles the other 249 `<ItemView>`s.
+ */
+const ItemList = memo(function ItemList({
+  canvasId,
+  actor,
+  settling,
+}: {
+  canvasId: string;
+  actor: Actor;
+  settling: ReadonlySet<string>;
+}) {
+  const presentation = usePresentation();
+  const held = useUiStore((s) => s.groupPreview?.lift);
+  const itemIds = useCanvasStore(
+    useShallow((s) => {
+      const c = s.past?.canvas ?? s.canvas;
+      if (!c) return [];
+      const list = Object.values(c.items).filter(
+        (item) => (!presentation?.isolate || presentation.items[item.id]) && (!groupUnderStack(c, item.id) || held?.includes(item.id)),
+      );
+      list.sort(
+        (a, b) =>
+          Number(isArea(b) || isGroupItem(b)) - Number(isArea(a) || isGroupItem(a)) ||
+          (isGroupItem(a) && isGroupItem(b) ? groupAncestors(c, a.id).length - groupAncestors(c, b.id).length : 0),
+      );
+      return list.map((item) => item.id);
+    }),
+  );
+  return (
+    <>
+      {itemIds.map((id) => (
+        <ItemSlot key={id} itemId={id} canvasId={canvasId} actor={actor} settling={settling.has(id)} />
+      ))}
+    </>
+  );
+});
+
+function CurrentNodeBox({ nodeId }: { nodeId: string }) {
+  const item = useCanvasStore((s) => (s.past?.canvas ?? s.canvas)?.items[nodeId]);
+  if (!item) return null;
+  return (
+    <div
+      className="phone-current-node"
+      aria-label="Current node"
+      style={{ left: item.x, top: item.y, width: item.width, height: item.height }}
+    />
+  );
+}
+
+function FannedOverlay({ itemId, canvasId, actor }: { itemId: string; canvasId: string; actor: Actor }) {
+  const presentation = usePresentation();
+  const item = useCanvasStore((s) => (s.past?.canvas ?? s.canvas)?.items[itemId]);
+  if (!item) return null;
+  return (
+    <Suspense fallback={null}>
+      <VersionFanOut item={presentedItem(item, presentation)} canvasId={canvasId} actor={actor} />
+    </Suspense>
   );
 }
 
